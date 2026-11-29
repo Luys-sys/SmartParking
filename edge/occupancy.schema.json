@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Luys-sys/SmartParking/blob/feature/s5-privacy-parking/edge/occupancy.schema.json",
+  "title": "Smart Parking S5 occupancy snapshot v1",
+  "type": "array",
+  "minItems": 1,
+  "maxItems": 500,
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "schemaVersion", "cameraId", "lotId", "slotId", "pixelPolygon", "frameSize",
+      "vehicleSpace", "location", "occupancy", "confidence", "observedAt", "publishedAt",
+      "expiresAt", "freshness", "processingStatus", "connectionStatus", "sourceMode"
+    ],
+    "properties": {
+      "schemaVersion": {"const": 1},
+      "cameraId": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,48}$"},
+      "lotId": {"$ref": "#/$defs/id"},
+      "slotId": {"$ref": "#/$defs/id"},
+      "pixelPolygon": {
+        "type": "array", "minItems": 3, "maxItems": 16, "uniqueItems": true,
+        "items": {
+          "type": "array", "minItems": 2, "maxItems": 2,
+          "items": {"type": "integer", "minimum": 0, "maximum": 8191}
+        }
+      },
+      "frameSize": {
+        "type": "object", "required": ["width", "height"], "additionalProperties": false,
+        "properties": {"width": {"$ref": "#/$defs/dimension"}, "height": {"$ref": "#/$defs/dimension"}}
+      },
+      "vehicleSpace": {
+        "type": "object", "required": ["widthM", "lengthM", "type"], "additionalProperties": false,
+        "properties": {
+          "widthM": {"type": "number", "minimum": 0.1, "maximum": 30},
+          "lengthM": {"type": "number", "minimum": 0.1, "maximum": 40},
+          "type": {"enum": ["standard", "disabled", "electric", "vip"]}
+        }
+      },
+      "location": {
+        "type": ["object", "null"], "required": ["longitude", "latitude"], "additionalProperties": false,
+        "properties": {
+          "longitude": {"type": "number", "minimum": -180, "maximum": 180},
+          "latitude": {"type": "number", "minimum": -90, "maximum": 90}
+        }
+      },
+      "occupancy": {"enum": ["free", "occupied", "unknown"]},
+      "confidence": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+      "observedAt": {"type": ["string", "null"], "format": "date-time"},
+      "publishedAt": {"type": "string", "format": "date-time"},
+      "expiresAt": {"type": ["string", "null"], "format": "date-time"},
+      "freshness": {"enum": ["fresh", "stale", "unavailable"]},
+      "processingStatus": {"enum": ["waiting", "ok", "invalid_frame", "privacy_error", "inference_error", "disconnected", "stale"]},
+      "connectionStatus": {"enum": ["connecting", "connected", "reconnecting", "unknown"]},
+      "sourceMode": {"enum": ["rtsp", "video"]}
+    },
+    "allOf": [
+      {
+        "if": {"properties": {"occupancy": {"const": "occupied"}}},
+        "then": {"properties": {"confidence": {"type": "number"}}},
+        "else": {"properties": {"confidence": {"type": "null"}}}
+      },
+      {
+        "if": {"properties": {"processingStatus": {"enum": ["ok"]}, "freshness": {"const": "fresh"}, "connectionStatus": {"const": "connected"}}},
+        "else": {"properties": {"occupancy": {"const": "unknown"}}}
+      },
+      {
+        "if": {"properties": {"freshness": {"const": "unavailable"}}},
+        "then": {"properties": {"observedAt": {"type": "null"}, "expiresAt": {"type": "null"}}}
+      }
+    ]
+  },
+  "$defs": {
+    "id": {"type": "integer", "minimum": 1, "maximum": 2147483647},
+    "dimension": {"type": "integer", "minimum": 16, "maximum": 8192}
+  }
+}

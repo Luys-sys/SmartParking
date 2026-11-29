@@ -1,0 +1,36 @@
+services:
+  edge:
+    build: ./edge
+    init: true
+    user: "${EDGE_UID:-1000}:${EDGE_GID:-1000}"
+    read_only: true
+    cap_drop: [ALL]
+    restart: unless-stopped
+    environment:
+      PARKING_SOURCE: "${PARKING_SOURCE:-/assets/car-detection.mp4}"
+      PARKING_SOURCE_FILE: "${PARKING_SOURCE_FILE:-}"
+      PARKING_CONFIG: /calibration/camera.json
+      PARKING_PUBLISH_SECONDS: "${PARKING_PUBLISH_SECONDS:-15}"
+      PARKING_PROCESS_SECONDS: "${PARKING_PROCESS_SECONDS:-1}"
+      PARKING_STALE_SECONDS: "${PARKING_STALE_SECONDS:-30}"
+      PARKING_VEHICLE_SCORE: "${PARKING_VEHICLE_SCORE:-0.35}"
+      PARKING_FACE_CASCADE: "${PARKING_FACE_CASCADE:-}"
+      PARKING_PLATE_CASCADE: "${PARKING_PLATE_CASCADE:-}"
+    volumes:
+      - type: bind
+        source: "${EDGE_ASSETS_DIR:-./work/s5/assets}"
+        target: /assets
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${EDGE_CONFIG_FILE:-./edge/config/demo.json}"
+        target: /calibration/camera.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${EDGE_PUBLIC_DIR:-./work/s5/public}"
+        target: /output
+        bind:
+          create_host_path: false

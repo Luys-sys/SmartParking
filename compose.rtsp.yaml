@@ -1,0 +1,12 @@
+services:
+  edge:
+    environment:
+      PARKING_SOURCE: ""
+      PARKING_SOURCE_FILE: /run/secrets/rtsp-url
+    volumes:
+      - type: bind
+        source: "${EDGE_RTSP_SECRET:?Set EDGE_RTSP_SECRET to a private file}"
+        target: /run/secrets/rtsp-url
+        read_only: true
+        bind:
+          create_host_path: false

@@ -1,0 +1,122 @@
+import json
+import logging
+import os
+import signal
+import sys
+import threading
+from datetime import datetime, timezone
+from pathlib import Path
+
+from .capture import Capture
+from .config import load_camera, seconds, source_settings
+from .publication import fixed_rate, publish, rows
+from .quiet_cv import cv2
+from .vision import Pipeline, Redactor, Vehicles
+
+LOG = logging.getLogger("parking-edge")
+
+
+class Processor:
+    def __init__(self, capture, pipeline, stop, interval):
+        self.capture = capture
+        self.pipeline = pipeline
+        self.stop = stop
+        self.interval = interval
+        self.result = None
+        self.lock = threading.Lock()
+
+    def run(self):
+        last_frame = None
+
+        def tick():
+            nonlocal last_frame
+            _, _, sample = self.capture.current()
+            if sample is None or sample.number == last_frame:
+                return
+            last_frame = sample.number
+            status, occupancy = self.pipeline.process(sample.frame)
+            with self.lock:
+                self.result = (sample.generation, (sample.captured_at, status, occupancy))
+
+        fixed_rate(self.stop, tick, self.interval)
+
+    def current(self):
+        connection, generation, _ = self.capture.current()
+        with self.lock:
+            if connection == "connected" and self.result is not None and self.result[0] == generation:
+                return connection, self.result[1]
+        return connection, None
+
+
+def runtime():
+    directory = Path(os.environ.get("PARKING_OUTPUT", "work/s5/public"))
+    publish_seconds = seconds("PARKING_PUBLISH_SECONDS", 15, 0.5, 300)
+    stale_seconds = seconds("PARKING_STALE_SECONDS", 30, publish_seconds, 1800)
+    return directory, publish_seconds, stale_seconds
+
+
+def healthy(directory, interval):
+    items = json.loads((directory / "occupancy.json").read_text(encoding="utf-8"))
+    published = datetime.fromisoformat(items[0]["publishedAt"])
+    return -2 <= (datetime.now(timezone.utc) - published).total_seconds() <= max(5, interval * 2)
+
+
+def main():
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    try:
+        directory, interval, stale = runtime()
+        if sys.argv[1:] == ["--healthcheck"]:
+            return 0 if healthy(directory, interval) else 1
+        if sys.argv[1:]:
+            LOG.error("Usage: python -m parking_edge [--healthcheck]")
+            return 2
+        camera = load_camera(os.environ.get("PARKING_CONFIG", "edge/config/demo.json"))
+        source, live = source_settings()
+        model = os.environ.get("PARKING_MODEL", "work/s5/assets/yolox-s.onnx")
+        processing_interval = seconds("PARKING_PROCESS_SECONDS", 1, 0.1, 60)
+        score = seconds("PARKING_VEHICLE_SCORE", 0.35, 0.01, 0.99)
+        redactor = Redactor(os.environ.get("PARKING_FACE_CASCADE"), os.environ.get("PARKING_PLATE_CASCADE"))
+        pipeline = Pipeline(camera, redactor, Vehicles(model, score))
+        directory.mkdir(parents=True, exist_ok=True)
+    except (OSError, ValueError, TypeError, KeyError, IndexError, cv2.error):
+        if sys.argv[1:] != ["--healthcheck"]:
+            LOG.error("Startup failed. Check source, calibration, model, timing and output configuration.")
+        return 1
+    stop = threading.Event()
+    signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    signal.signal(signal.SIGINT, lambda *_: stop.set())
+    capture = Capture(source, live, stop)
+    processor = Processor(capture, pipeline, stop, processing_interval)
+    threads = [
+        threading.Thread(target=target, name=name, daemon=True)
+        for name, target in (("capture", capture.run), ("processing", processor.run))
+    ]
+    for thread in threads:
+        thread.start()
+    previous = None
+
+    def tick():
+        nonlocal previous
+        connection, observation = processor.current()
+        items = rows(camera, connection, observation, datetime.now(timezone.utc), stale, "rtsp" if live else "video")
+        try:
+            publish(directory, items, camera)
+        except OSError:
+            LOG.error("Could not write public snapshot. Will retry on the next tick.")
+            return
+        status = (connection, items[0]["processingStatus"])
+        if previous != status:
+            LOG.info("Snapshot status: %s / %s", *status)
+            previous = status
+
+    try:
+        fixed_rate(stop, tick, interval)
+    finally:
+        stop.set()
+        for thread in threads:
+            thread.join(timeout=4)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

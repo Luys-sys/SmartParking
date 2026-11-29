@@ -26,3 +26,9 @@ dist/
 # OS
 Thumbs.db
 .DS_Store
+# S5 local assets and runtime files
+!.env.example
+/.venv/
+/work/
+__pycache__/
+*.py[cod]

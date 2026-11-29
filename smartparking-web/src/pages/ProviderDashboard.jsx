@@ -22,7 +22,7 @@ import GarageIcon from "@mui/icons-material/Garage";
 import AddLocationAltIcon from "@mui/icons-material/AddLocationAlt";
 import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import api from "../services/api";
 
 const emptyForm = {
@@ -36,7 +36,7 @@ function ProviderDashboard() {
   const [formData, setFormData] = useState(emptyForm);
   const [editData, setEditData] = useState(null);
 
-  const [isLoading, setIsLoading] = useState(true);
+  const [loadingLots, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
 
@@ -47,34 +47,28 @@ function ProviderDashboard() {
   const currentUser = storedUser ? JSON.parse(storedUser) : null;
   const providerId = currentUser?.userId;
 
-  const loadParkingLots = async () => {
-    if (!providerId) {
-      setErrorMessage("Provider information was not found. Please log in again.");
-      setIsLoading(false);
-      return;
-    }
-
-    try {
-      setIsLoading(true);
-
-      const response = await api.get(
-        `/ParkingLots/provider/${providerId}`
-      );
-
-      setParkingLots(response.data);
-    } catch (error) {
-      setErrorMessage(
-        error.response?.data?.message ||
-          "Could not load your parking lots."
-      );
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const isLoading = Boolean(providerId) && loadingLots;
+  const loadParkingLots = useCallback((signal) => {
+    if (!providerId) return;
+    return api.get(`/ParkingLots/provider/${providerId}`, { signal })
+      .then(({ data }) => {
+        if (!signal?.aborted) setParkingLots(data);
+      })
+      .catch((error) => {
+        if (!signal?.aborted) {
+          setErrorMessage(error.response?.data?.message || "Could not load your parking lots.");
+        }
+      })
+      .finally(() => {
+        if (!signal?.aborted) setIsLoading(false);
+      });
+  }, [providerId]);
 
   useEffect(() => {
-    loadParkingLots();
-  }, [providerId]);
+    const controller = new AbortController();
+    loadParkingLots(controller.signal);
+    return () => controller.abort();
+  }, [loadParkingLots]);
 
   const handleCreateChange = (event) => {
     const { name, value } = event.target;
@@ -118,6 +112,7 @@ function ProviderDashboard() {
       setFormData(emptyForm);
       setSuccessMessage("Parking lot created successfully.");
 
+      setIsLoading(true);
       await loadParkingLots();
     } catch (error) {
       setErrorMessage(
@@ -176,6 +171,7 @@ function ProviderDashboard() {
       setEditData(null);
       setSuccessMessage("Parking lot updated successfully.");
 
+      setIsLoading(true);
       await loadParkingLots();
     } catch (error) {
       setErrorMessage(
@@ -204,6 +200,7 @@ function ProviderDashboard() {
       );
 
       setSuccessMessage("Parking lot deleted successfully.");
+      setIsLoading(true);
       await loadParkingLots();
     } catch (error) {
       setErrorMessage(
@@ -238,6 +235,10 @@ function ProviderDashboard() {
       <Typography color="text.secondary" mb={4}>
         Add and manage the parking locations you provide.
       </Typography>
+
+      {!providerId && (
+        <Alert severity="error" sx={{ mb: 3 }}>Provider information was not found. Please log in again.</Alert>
+      )}
 
       {errorMessage && (
         <Alert severity="error" sx={{ mb: 3 }}>

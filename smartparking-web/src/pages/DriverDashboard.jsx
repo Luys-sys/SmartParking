@@ -1,4 +1,5 @@
 import Navbar from "../components/layout/Navbar";
+import LiveOccupancy from "../components/LiveOccupancy";
 
 import {
   Alert,
@@ -49,7 +50,7 @@ function DriverDashboard() {
 
   const [selectedParkingLot, setSelectedParkingLot] = useState(null);
 
-  const [isLoading, setIsLoading] = useState(true);
+  const [loadingDashboard, setIsLoading] = useState(true);
   const [isSubmittingVehicle, setIsSubmittingVehicle] = useState(false);
   const [isSubmittingReservation, setIsSubmittingReservation] =
     useState(false);
@@ -60,42 +61,31 @@ function DriverDashboard() {
   const storedUser = localStorage.getItem("user");
   const currentUser = storedUser ? JSON.parse(storedUser) : null;
   const userId = currentUser?.userId;
+  const isLoading = Boolean(userId) && loadingDashboard;
 
-  const loadDashboardData = async () => {
-    if (!userId) {
-      setErrorMessage(
-        "User information was not found. Please log in again."
-      );
-      setIsLoading(false);
-      return;
-    }
+  useEffect(() => {
+    if (!userId) return;
+    const controller = new AbortController();
+    const options = { signal: controller.signal };
 
-    try {
-      setIsLoading(true);
-      setErrorMessage("");
-
-      const [parkingResponse, vehiclesResponse, reservationsResponse] =
-        await Promise.all([
-          api.get("/ParkingLots"),
-          api.get(`/Vehicles/user/${userId}`),
-          api.get(`/Reservations/user/${userId}`),
-        ]);
-
+    Promise.all([
+      api.get("/ParkingLots", options),
+      api.get(`/Vehicles/user/${userId}`, options),
+      api.get(`/Reservations/user/${userId}`, options),
+    ]).then(([parkingResponse, vehiclesResponse, reservationsResponse]) => {
+      if (controller.signal.aborted) return;
       setParkingLots(parkingResponse.data);
       setVehicles(vehiclesResponse.data);
       setReservations(reservationsResponse.data);
-    } catch (error) {
-      setErrorMessage(
-        error.response?.data?.message ||
-          "Could not load dashboard information."
-      );
-    } finally {
-      setIsLoading(false);
-    }
-  };
+    }).catch((error) => {
+      if (!controller.signal.aborted) {
+        setErrorMessage(error.response?.data?.message || "Could not load dashboard information.");
+      }
+    }).finally(() => {
+      if (!controller.signal.aborted) setIsLoading(false);
+    });
 
-  useEffect(() => {
-    loadDashboardData();
+    return () => controller.abort();
   }, [userId]);
 
   const handleVehicleChange = (event) => {
@@ -261,6 +251,12 @@ function DriverDashboard() {
         {currentUser?.fullName ? `, ${currentUser.fullName}` : ""}.
         Manage your vehicles and reserve parking.
       </Typography>
+
+      <LiveOccupancy parkingLots={parkingLots} />
+
+      {!userId && (
+        <Alert severity="error" sx={{ mb: 3 }}>User information was not found. Please log in again.</Alert>
+      )}
 
       {errorMessage && (
         <Alert

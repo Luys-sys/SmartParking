@@ -1,270 +1,28 @@
-# 🚗 SmartParking Management System
+# Smart Parking Node Allocator with Privacy Preserving Visuals
 
+SmartParking combines an ASP.NET Core 8 and SQL Server reservation application with an independent Python/OpenCV edge service. The edge service reads an RTSP stream or a local video, blurs detected faces and plates before vehicle inference, and publishes physical occupancy every 15 seconds. It publishes JSON, GeoJSON and a schematic. The React driver dashboard shows the latest observation and the camera or video connection state.
 
+Physical occupancy describes what the camera observed. Reservations continue to use the existing scheduling rules and SQL records.
 
-A full-stack parking management system built with ASP.NET Core, Entity Framework Core, React, Material UI, and Microsoft SQL Server.
+## Run the edge demonstration
 
-
-
-The project allows parking providers to manage parking lots and drivers to register vehicles and reserve parking spaces.
-
-
-
----
-
-
-
-## ✨ Features
-
-
-
-### Authentication
-
-- User registration
-
-- User login
-
-- JWT authentication
-
-- Driver / Provider roles
-
-
-
-### Parking Providers
-
-- Create parking lots
-
-- View own parking lots
-
-- Update parking lots
-
-- Delete parking lots
-
-
-
-### Drivers
-
-- Register multiple vehicles
-
-- View registered vehicles
-
-- Many-to-many relationship between Users and Vehicles
-
-
-
-### Reservations
-
-- Reserve parking spaces
-
-- Automatic free slot assignment
-
-- Reservation confirmation
-
-- Reservation status management
-
-
-
----
-
-
-
-## 🛠️ Tech Stack
-
-
-
-### Backend
-
-- ASP.NET Core Web API
-
-- Entity Framework Core
-
-- SQL Server
-
-- JWT Authentication
-
-
-
-### Frontend
-
-- React
-
-- Material UI
-
-- Axios
-
-- React Router
-
-
-
----
-
-
-
-## 🗄️ Database
-
-
-
-Main entities:
-
-
-
-- Users
-
-- Vehicles
-
-- VehicleAssignments
-
-- ParkingLots
-
-- ParkingSlots
-
-- Reservations
-
-
-
-Relationships include:
-
-
-
-- User ↔ Vehicle (Many-to-Many)
-
-- ParkingLot → ParkingSlots (One-to-Many)
-
-- VehicleAssignment → Reservations
-
-- ParkingSlot → Reservations
-
-
-
----
-
-
-
-## 🚀 Getting Started
-
-
-
-### Backend
-
-
+From the repository root, with Python 3.12, curl and Docker Compose v2:
 
 ```bash
-
-cd SmartParking.API
-
-dotnet restore
-
-dotnet run
-
+./scripts/fetch-edge-assets.sh
+mkdir -p work/s5/public
+EDGE_UID="$(id -u)" EDGE_GID="$(id -g)" docker compose -p smartparking-s5 up -d --build edge
+docker compose -p smartparking-s5 ps
 ```
 
+After the first 15-second interval, open `work/s5/public/parking-map.svg` or inspect `occupancy.json` and `occupancy.geojson` in that directory. The checked-in calibration uses illustrative zones and coordinates for the recorded test clip. The full demonstration, live camera setup and Docker-free commands are in the [installation and demonstration guide](docs/INSTALLATION.md).
 
+## Project documentation
 
-Backend runs on:
+- [Repository audit](docs/REPOSITORY_AUDIT.md), [implementation plan](docs/PROJECT_PLAN.md) and [project status](docs/PROJECT_STATUS.md)
+- [Architecture and data flow](docs/ARCHITECTURE.md) and [semantic model and data dictionary](docs/SEMANTIC_MODEL.md)
+- [User guide](docs/USER_GUIDE.md), [API contract](docs/API.md) and [machine-readable schema](edge/occupancy.schema.json)
+- [Privacy taxonomy, retention and standards](docs/PRIVACY.md) and [models and asset licenses](docs/MODELS.md)
+- [Requirements traceability](docs/REQUIREMENTS.md), [test report](docs/TEST_REPORT.md) and [defense guide](docs/DEFENSE_GUIDE.md)
 
-
-
-```
-
-https://localhost:7205
-
-```
-
-
-
----
-
-
-
-### Frontend
-
-
-
-```bash
-
-cd smartparking-web
-
-npm install
-
-npm run dev
-
-```
-
-
-
-Frontend runs on:
-
-
-
-```
-
-http://localhost:5173
-
-```
-
-
-
----
-
-
-
-## 📸 Current Functionality
-
-
-
-- ✅ Authentication
-
-- ✅ Parking lot management
-
-- ✅ Vehicle management
-
-- ✅ Reservation creation
-
-- ✅ Reservation history
-
-- ✅ Responsive React UI
-
-
-
----
-
-
-
-## 📚 Future Improvements
-
-
-
-- Payment integration
-
-- Google Maps integration
-
-- QR code parking access
-
-- Notifications
-
-- Admin dashboard
-
-- Search and filtering
-
-- Reservation cancellation
-
-- Real-time parking availability
-
-
-
----
-
-
-
-## 👨‍💻 Author
-
-
-
-**Lusine Mkrtchyan**
-
-
-
-GitHub:
-
-https://github.com/Luys-sys
-
+The original SmartParking application was developed by [Lusine Mkrtchyan](https://github.com/Luys-sys).

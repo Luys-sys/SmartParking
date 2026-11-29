@@ -1,0 +1,17 @@
+# S5 project status
+
+The supplied SmartParking checkout at `db8bb36` is the baseline for `feature/s5-privacy-parking`. Development and test activity used local resources.
+
+| Phase | Completed work and main files | Verification and remaining work |
+| --- | --- | --- |
+| 1. Repository audit | Inspected the original SQL export, models, API controllers, React routes and environment. Added `docs/REPOSITORY_AUDIT.md` and `database/bootstrap.sql`. | Baseline builds passed, baseline lint issues were reproduced, and SQL Server 2022 bootstrapped with the portable script after the historical export failed. The audit lists legacy issues. |
+| 2. Architecture and planning | Added `AGENTS.md`, `docs/PROJECT_PLAN.md`, `docs/ARCHITECTURE.md` and `docs/REQUIREMENTS.md`. | Confirmed independent edge operation and read-only joining of observations to existing SQL lot and slot IDs. |
+| 3. Computer vision | Added OpenCV capture, redaction and YOLOX inference under `edge/parking_edge/` and a pinned asset fetcher. | Local original and derived clips processed successfully. Network RTSP recovered in loopback. Physical camera verification remains. |
+| 4. Semantic model | Added the v1 schema, sample calibration, privacy taxonomy, data dictionary and model attribution. | Schema, convex polygons, explicit geographic mapping and output allowlist verified. Field calibration and privacy model validation remain. |
+| 5. Automation | Added fixed-rate publication, source recovery and expiry, plus JSON, GeoJSON and schematic files. | Measured 15-second updates and verified that paused publication propagates stale status to the API. |
+| 6. Docker | Added an edge Dockerfile, Compose configuration, optional secret mount and environment example. | Docker worked with recorded and loopback RTSP sources. The recorded-video container became healthy. |
+| 7. Application integration | Added the typed ASP.NET occupancy controller and React live occupancy card. Removed legacy client request-body logging and corrected initial-load lint issues. | SQL-backed endpoint and existing workflow checks passed. Chromium verified login, the responsive live view and polling. |
+| 8. Testing | Added `edge/tests/` and repeatable verification scripts. Recorded actual results in `docs/TEST_REPORT.md`. | Passed 12 Python tests and the separate integration checks. Physical camera, target geography, deployment accuracy and production configuration remain unverified. |
+| 9. Delivery | Updated README, installation and user instructions, API contract, documentation and defense guide. Added a repeatable recorded-video defense excerpt. | Verified that the excerpt generated free and occupied states at the 15-second publication interval. See [installation](INSTALLATION.md) for setup. |
+
+Next deployment work is a calibrated pilot on an authorized camera, measurement against human ground truth and validation of site-specific privacy controls. The legacy reservation and authorization limitations are tracked in the audit.
