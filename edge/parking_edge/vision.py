@@ -67,6 +67,11 @@ class Pipeline:
         self.detect = detect
         self.polygons = [np.asarray(slot.polygon, dtype=np.float32) for slot in camera.slots]
         self.areas = [cv2.contourArea(polygon) for polygon in self.polygons]
+        self.slot_bounds = []
+        for polygon in self.polygons:
+            contour = polygon.astype(np.int32)
+            x, y, width, height = cv2.boundingRect(contour)
+            self.slot_bounds.append((x, y, width, height, contour - np.array((x, y), dtype=np.int32)))
 
     def process(self, frame):
         if (not isinstance(frame, np.ndarray) or frame.dtype != np.uint8
@@ -82,23 +87,35 @@ class Pipeline:
                     or private.pixels.dtype != frame.dtype or private.pixels.shape != frame.shape
                     or np.shares_memory(private.pixels, frame)):
                 return "privacy_error", None
-            occlusions = [np.asarray(region, dtype=np.float32) for region in private.regions]
+            occluded = None
+            if private.regions:
+                occluded = np.zeros(frame.shape[:2], dtype=np.uint8)
+                for region in private.regions:
+                    cv2.fillConvexPoly(occluded, np.asarray(region, dtype=np.int32), 1)
         except Exception:
             # A failed privacy pass must never fall back to the original frame.
             return "privacy_error", None
         try:
             vehicles = self.detect(private.pixels)
             results = []
-            for polygon, area in zip(self.polygons, self.areas):
+            for index, (polygon, area) in enumerate(zip(self.polygons, self.areas)):
                 state, confidence = classify(polygon, area, vehicles)
-                # Summing intersections gives a conservative upper bound when masks overlap.
-                if state == "free" and sum(cv2.intersectConvexConvex(polygon, mask)[0]
-                                           for mask in occlusions) >= area * 0.35:
+                if state == "free" and occluded is not None and self._mask_coverage(occluded, index) >= 0.35:
                     state = "unknown"
                 results.append((state, confidence))
             return "ok", results
         except Exception:
             return "inference_error", None
+
+    def _mask_coverage(self, occluded, index):
+        x, y, width, height, contour = self.slot_bounds[index]
+        window = occluded[y:y + height, x:x + width]
+        if not cv2.countNonZero(window):
+            return 0.0
+        # Only allocate the stencil for the current slot. Shared pixels count once.
+        stencil = np.zeros(window.shape, dtype=np.uint8)
+        cv2.fillConvexPoly(stencil, contour, 1)
+        return cv2.mean(window, mask=stencil)[0]
 
 
 def classify(polygon, area, vehicles):

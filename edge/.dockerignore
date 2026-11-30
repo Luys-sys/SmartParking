@@ -2,6 +2,8 @@
 !requirements.txt
 !parking_edge/
 !parking_edge/*.py
+!parking_edge/publish.crontab
+!install-supercronic.py
 !config/
 !config/demo.json
 **/__pycache__/

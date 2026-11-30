@@ -1,5 +1,6 @@
 """Find and redact sensitive regions. This module has no image output path."""
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 import onnxruntime as ort
@@ -53,7 +54,7 @@ class Faces:
     size = 640
     strides = (8, 16, 32)
 
-    def __init__(self, assets, threshold=0.4):
+    def __init__(self, assets, threshold=0.4, size=640, aspect_canvas=False):
         self.model = _session(assets / "face-scrfd-500m.onnx")
         model_input, = self.model.get_inputs()
         if model_input.type != "tensor(float)" or model_input.shape[1] != 3:
@@ -63,22 +64,22 @@ class Faces:
         if len(self.output_names) != 6:
             raise ValueError("Unexpected face model outputs")
         self.threshold = threshold
-        self.centers = []
-        for stride in self.strides:
-            y, x = np.mgrid[:self.size // stride, :self.size // stride]
-            centers = np.stack((x, y), axis=-1).reshape(-1, 2) * stride
-            self.centers.append(np.repeat(centers, 2, axis=0))
+        self.size = size
+        self.aspect_canvas = aspect_canvas
 
-    def __call__(self, frame):
+    def __call__(self, frame, size=None):
+        size = self.size if size is None else size
         height, width = frame.shape[:2]
-        ratio = self.size / max(width, height)
+        ratio = size / max(width, height)
         w, h = max(1, round(width * ratio)), max(1, round(height * ratio))
-        canvas = np.zeros((self.size, self.size, 3), dtype=np.uint8)
+        rows, columns = ((h + 31) // 32 * 32, (w + 31) // 32 * 32) if self.aspect_canvas else (size, size)
+        canvas = np.zeros((rows, columns, 3), dtype=np.uint8)
         canvas[:h, :w] = cv2.resize(frame, (w, h))
         blob = cv2.dnn.blobFromImage(canvas, 1 / 128, mean=(127.5,) * 3, swapRB=True)
         outputs = self.model.run(self.output_names, {self.input_name: blob})
         detected = []
-        for index, (stride, centers) in enumerate(zip(self.strides, self.centers)):
+        for index, stride in enumerate(self.strides):
+            centers = _anchor_centers(rows, columns, stride)
             scores = outputs[index].reshape(-1)
             distances = outputs[index + 3].reshape(-1, 4)
             if (len(scores) != len(centers) or len(distances) != len(centers)
@@ -93,6 +94,13 @@ class Faces:
                 if bounded_box is not None:
                     detected.append(Detection(bounded_box, float(score)))
         return suppress(detected)
+
+
+@lru_cache(maxsize=24)
+def _anchor_centers(rows, columns, stride):
+    y, x = np.mgrid[:rows // stride, :columns // stride]
+    centers = np.stack((x, y), axis=-1).reshape(-1, 2) * stride
+    return np.repeat(centers, 2, axis=0)
 
 
 class Plates:
@@ -128,9 +136,9 @@ class Plates:
         return boxes
 
 
-def tile_origins(width, height):
-    # Half-resolution windows overlap so a target near a boundary can be seen whole.
-    if max(width, height) <= 640:
+def tile_origins(width, height, tile_after=640):
+    # Overlap keeps targets near window boundaries visible in more than one tile.
+    if max(width, height) <= tile_after:
         return
     w, h = round(width * 0.65), round(height * 0.65)
     for y in (0, height - h):
@@ -139,15 +147,19 @@ def tile_origins(width, height):
 
 
 class MultiView:
-    def __init__(self, detector):
+    def __init__(self, detector, tile_after=640, tile_detector=None):
         self.detector = detector
+        self.tile_after = tile_after
+        self.tile_detector = detector if tile_detector is None else tile_detector
         self.clahe = cv2.createCLAHE(clipLimit=2.5, tileGridSize=(8, 8))
 
     def __call__(self, frame):
         height, width = frame.shape[:2]
         detections = []
-        for x, y, w, h in [(0, 0, width, height), *tile_origins(width, height)]:
+        windows = [(0, 0, width, height), *tile_origins(width, height, self.tile_after)]
+        for index, (x, y, w, h) in enumerate(windows):
             image = frame[y:y + h, x:x + w]
+            detect = self.detector if index == 0 else self.tile_detector
             views = [image]
             luminance = cv2.cvtColor(image[::8, ::8], cv2.COLOR_BGR2GRAY)
             if luminance.mean() < 75 or luminance.std() < 24:
@@ -155,7 +167,7 @@ class MultiView:
                 lab[:, :, 0] = self.clahe.apply(lab[:, :, 0])
                 views.append(cv2.cvtColor(lab, cv2.COLOR_LAB2BGR))
             for view in views:
-                for hit in self.detector(view):
+                for hit in detect(view):
                     box = bounded(hit.box, w, h)
                     if box is not None:
                         x0, y0, x1, y1 = box
@@ -169,10 +181,15 @@ def suppress(detections):
     return [detections[index] for index in indices]
 
 
+def face_views(assets):
+    detector = Faces(assets, size=960, aspect_canvas=True)
+    return MultiView(detector, tile_after=960, tile_detector=lambda tile: detector(tile, size=640))
+
+
 class Redactor:
     def __init__(self, assets, face_path=None, plate_path=None, masks=()):
         assets = Path(assets)
-        self.face = MultiView(Cascade(face_path) if face_path else Faces(assets))
+        self.face = MultiView(Cascade(face_path)) if face_path else face_views(assets)
         self.plate = Cascade(plate_path) if plate_path else Plates(assets)
         self.masks = masks
 
@@ -193,7 +210,8 @@ class Redactor:
             cores.append((x0, y0, x1, y1))
             left, top = max(0, x0 - pad), max(0, y0 - pad)
             right, bottom = min(width, x1 + pad), min(height, y1 + pad)
-            regions.append(((left, top), (right, top), (right, bottom), (left, bottom)))
+            regions.append(((left, top), (right - 1, top),
+                            (right - 1, bottom - 1), (left, bottom - 1)))
             region = private[top:bottom, left:right]
             # Reduce surrounding detail before removing all texture inside the detection.
             coarse = cv2.resize(region, (3, 3), interpolation=cv2.INTER_AREA)

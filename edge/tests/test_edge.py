@@ -88,6 +88,17 @@ class PrivacyAndInferenceTests(unittest.TestCase):
         self.assertEqual(pipeline.process(textured_frame()),
                          ("ok", [("unknown", None), ("free", None), ("free", None)]))
 
+    def test_overlapping_privacy_regions_count_only_once(self):
+        left_region = ((139, 12), (162, 12), (162, 76), (139, 76))
+        right_region = ((163, 12), (184, 12), (184, 76), (163, 76))
+        for regions, expected in (((left_region, left_region), "free"),
+                                  ((left_region, left_region, right_region), "unknown")):
+            with self.subTest(expected=expected):
+                redact = lambda frame: RedactedFrame(frame.copy(), regions)
+                pipeline = Pipeline(CAMERA, redact, lambda _: [])
+                self.assertEqual(pipeline.process(textured_frame()),
+                                 ("ok", [(expected, None), ("free", None), ("free", None)]))
+
 
 class SchemaTests(unittest.TestCase):
     def setUp(self):

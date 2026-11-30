@@ -9,6 +9,7 @@ from pathlib import Path
 
 from .capture import Capture
 from .config import load_camera, seconds, source_settings
+from .cron import run_cron
 from .publication import fixed_rate, prepare_directory, publish, rows
 from .privacy import Redactor
 from .vision import Pipeline, Vehicles
@@ -52,7 +53,12 @@ def runtime():
     directory = Path(os.environ.get("PARKING_OUTPUT", "work/s5/public"))
     publish_seconds = seconds("PARKING_PUBLISH_SECONDS", 15, 0.5, 300)
     stale_seconds = seconds("PARKING_STALE_SECONDS", 30, publish_seconds, 1800)
-    return directory, publish_seconds, stale_seconds
+    scheduler = os.environ.get("PARKING_SCHEDULER", "monotonic")
+    if scheduler not in ("monotonic", "cron"):
+        raise ValueError("Unknown publication scheduler")
+    if scheduler == "cron" and (sys.platform != "linux" or publish_seconds != 15):
+        raise ValueError("Cron publication uses a fixed 15-second interval in Linux")
+    return directory, publish_seconds, stale_seconds, scheduler
 
 
 def healthy(directory, interval):
@@ -64,7 +70,7 @@ def healthy(directory, interval):
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     try:
-        directory, interval, stale = runtime()
+        directory, interval, stale, scheduler = runtime()
         if sys.argv[1:] == ["--healthcheck"]:
             return 0 if healthy(directory, interval) else 1
         if sys.argv[1:]:
@@ -127,7 +133,15 @@ def main():
             previous = status
 
     try:
-        fixed_rate(stop, tick, interval)
+        if scheduler == "cron":
+            LOG.info("Publication scheduler: cron (15 seconds, UTC)")
+            try:
+                run_cron(stop, tick)
+            except (OSError, RuntimeError):
+                LOG.error("Cron publication worker could not run")
+                return 1
+        else:
+            fixed_rate(stop, tick, interval)
     finally:
         stop.set()
         for thread in threads:

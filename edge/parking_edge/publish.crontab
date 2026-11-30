@@ -1,0 +1,1 @@
+*/15 * * * * * * kill -USR1 "$PARKING_PUBLISH_PID"

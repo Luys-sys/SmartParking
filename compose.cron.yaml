@@ -1,0 +1,6 @@
+services:
+  edge:
+    build:
+      target: cron
+    environment:
+      PARKING_PUBLISH_SECONDS: "15"

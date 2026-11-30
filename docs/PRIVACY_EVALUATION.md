@@ -45,6 +45,26 @@ The deployed plate pass matched 60/60 annotations from Brazil, 60/60 from Europe
 
 The single full-frame plate pass had better measured precision and recall than the tested multiview plate variant on the originals and kept at least as many matches in the darkened, partly covered and combined-geometry conditions. The face detector retained multiview because of the recall gains on the originals and darkened images. The ResNet-10 candidate also produced an oversized face box on a vehicle in the recorded demo. That observation led to the separate occupancy safeguard that downgrades heavily masked slots to unknown. Rotation cut some faces out of the frame, leaving 252 eligible annotations for the rotated-only variant.
 
+## Final face profile on disjoint images
+
+The 90 original benchmark images were used for development. Trials compared smaller inputs and confidence adjustments, an OpenCV ResNet-10 alternative, dense overlapping windows, roll-correction passes, and aspect-preserving SCRFD at 960 pixels. The selected 0.40 threshold and aspect-preserving 960-pixel frame path improved both precision and recall on the 30-image development subset. For example, original recall rose from 53.56% to 58.43% and combined rotation/downscaling recall from 29.21% to 38.58%. More expensive rotated passes offered a weaker accuracy and latency trade-off, and ResNet-10 reached 16.48% original recall on the development subset.
+
+After selecting the profile, the evaluator used the next 15 filenames in SHA-256 order from each annotation stratum. These 45 disjoint originals included 507 annotated faces. The same input, truth boxes, matching and transformations were used for both deployment profiles. The old profile in this table is the 640-pixel SCRFD multiview implementation at `f3f9be5`. Earlier reported recall of 68.83% was measured on the original split, so the before-and-after comparison uses only the common holdout below.
+
+| Holdout condition | Previous TP / FP / FN | Final TP / FP / FN | Previous precision → final | Previous recall → final |
+| --- | --- | --- | ---: | ---: |
+| Original | 385 / 77 / 122 | 409 / 77 / 98 | 83.33% → 84.16% | 75.94% → 80.67% |
+| Darkened | 381 / 85 / 126 | 412 / 74 / 95 | 81.76% → 84.77% | 75.15% → 81.26% |
+| Partly covered | 368 / 70 / 139 | 385 / 77 / 122 | 84.02% → 83.33% | 72.58% → 75.94% |
+| +20° and 75% scale | 270 / 70 / 237 | 294 / 73 / 213 | 79.41% → 80.11% | 53.25% → 57.99% |
+| −20° and 75% scale | 282 / 74 / 225 | 299 / 77 / 208 | 79.21% → 79.52% | 55.62% → 58.97% |
+| Rotated only | 277 / 65 / 206 | 293 / 66 / 190 | 80.99% → 81.62% | 57.35% → 60.66% |
+| Smaller only, 50% scale | 277 / 60 / 230 | 321 / 50 / 186 | 82.20% → 86.52% | 54.64% → 63.31% |
+
+The final profile uses conditional local contrast enhancement and up to four overlapping 640-pixel crops only for an input whose long side exceeds 960 pixels. The box padding and opaque cores remain. Occupancy obstruction now measures the union of masked pixels, so overlapping detections do not inflate obstruction merely by being counted twice. A paired spot check on 24 recorded frames from 10 to 21.5 seconds produced identical labels for 72 slot observations, with 70 free and two occupied. The recorded face-only p50/p95 latency was 1,290.2/2,474.5 ms for the previous profile and 300.3/619.4 ms for the final profile. The paired pipeline p50/p95 was 3,361.0/5,908.2 ms before and 2,903.3/3,852.1 ms after. Those wall-clock measurements are a small workspace sample under shared load. They establish neither realtime throughput nor a latency bound on a target device.
+
+The unchanged full-frame plate model was rerun on all 180 originals. Its 179 TP, 20 FP and one FN match the prior result. The updated face detector still misses faces under all conditions, especially in transformed and small images. Continue to use a geometry-only public visualization and private fixed masks for known sensitive areas.
+
 ## Interpretation and limits
 
 This is a stratified public-data benchmark, with complementary stress variants. It does not represent a particular parking camera. Plate images contain a designated annotated plate and few clean negative scenes. Neither model's training overlap with these source subsets has been independently ruled out. Face samples heavily feature masks and crowds. Transformed variants reuse originals and do not create independent subjects or reproduce the full range of real night lighting, camera pitch, glare, motion blur, occlusion, or plate formats. Strong plate numbers and materially lower face recall cannot justify external image publication or a claim of legal compliance.
@@ -61,6 +81,8 @@ git clone --no-checkout --filter=blob:none https://github.com/nadhirfr/face_mask
 git -C work/s5/bench-faces checkout 4eaa24b026e6bc33a81997152a5f759bd170b4b9 -- dataset_2/images dataset_2/annotations
 PYTHONPATH=edge python scripts/evaluate-privacy.py \
   --plates work/s5/bench-plates --faces work/s5/bench-faces/dataset_2
+PYTHONPATH=edge python scripts/evaluate-privacy.py \
+  --faces work/s5/bench-faces/dataset_2 --face-split holdout
 ```
 
 For the original examples, supply a private copy of the three annotated sample pairs using `--original-spots`. The ResNet-10 result is from the same face examples and protocol using the OpenCV DNN candidate at a score cutoff of 0.50. [OpenCV ResNet-10 weights](https://github.com/opencv/opencv_3rdparty/tree/dnn_samples_face_detector_20170830)

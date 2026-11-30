@@ -4,10 +4,13 @@ import argparse
 from collections import Counter, defaultdict
 import hashlib
 import json
+from math import ceil
 from pathlib import Path
+from statistics import median
+from time import perf_counter
 import xml.etree.ElementTree as ET
 
-from parking_edge.privacy import Cascade, Faces, MultiView, Plates, bounded, suppress
+from parking_edge.privacy import Cascade, Faces, MultiView, Plates, bounded, face_views, suppress
 from parking_edge.quiet_cv import cv2, np
 
 
@@ -30,7 +33,7 @@ def load_plates(root):
             yield path.with_suffix(".jpg"), region, targets, index < 12
 
 
-def load_faces(root):
+def load_faces(root, split="legacy"):
     groups = defaultdict(list)
     for path in (root / "annotations").glob("*.xml"):
         root_node = ET.parse(path).getroot()
@@ -47,11 +50,13 @@ def load_faces(root):
         raise ValueError("Face annotations are incomplete")
     for group in sorted(groups):
         targets_by_path = dict(groups[group])
-        selected = sample(targets_by_path, 30)
-        if len(selected) != 30:
+        ranking = sample(targets_by_path, 45)
+        selected = ranking[30:45] if split == "holdout" else ranking[:30]
+        if len(selected) != (15 if split == "holdout" else 30):
             raise ValueError("Face annotation groups are incomplete")
         for index, path in enumerate(selected):
-            yield root / "images" / (path.stem + ".png"), group, targets_by_path[path], index < 10
+            yield (root / "images" / (path.stem + ".png"), group, targets_by_path[path],
+                   split == "holdout" or index < 10)
 
 
 def intersection(a, b):
@@ -81,7 +86,7 @@ def counts(detections, targets):
     return Counter({"tp": matched, "fp": len(detections) - matched, "fn": len(remaining)})
 
 
-def variants(frame, targets, stress):
+def variants(frame, targets, stress, mirror_geometry=False):
     yield "original", frame, targets
     if not stress:
         return
@@ -89,8 +94,10 @@ def variants(frame, targets, stress):
     yield "darkened", cv2.LUT(frame, lut), targets
 
     height, width = frame.shape[:2]
-    for name, angle, scale in (("rotated_and_smaller", 20, .75), ("rotated_only", 20, 1.),
-                               ("smaller_only", 0, .50)):
+    transforms = [("rotated_and_smaller", 20, .75), ("rotated_only", 20, 1.), ("smaller_only", 0, .50)]
+    if mirror_geometry:
+        transforms.append(("reverse_rotated_and_smaller", -20, .75))
+    for name, angle, scale in transforms:
         matrix = cv2.getRotationMatrix2D((width / 2, height / 2), angle, scale)
         transformed = []
         for x0, y0, x1, y1 in targets:
@@ -113,33 +120,46 @@ def rates(result):
             "recall": round(tp / (tp + fn), 4) if tp + fn else None}
 
 
-def evaluate(entries, detector, cascade, scenarios):
+def evaluate(entries, candidates, scenarios, mirror_geometry=False):
     totals = defaultdict(Counter)
+    times = defaultdict(list)
     images = Counter()
-    candidates = {"cascade": cascade, "neural_full": detector, "neural_multiview": MultiView(detector)}
     for path, group, targets, stress in entries:
         frame = cv2.imread(str(path))
         if frame is None:
             raise ValueError("A benchmark sample could not be decoded")
         height, width = frame.shape[:2]
         targets = [box for target in targets if (box := bounded(target, width, height)) is not None]
-        for scenario, image, boxes in variants(frame, targets, stress):
+        for scenario, image, boxes in variants(frame, targets, stress, mirror_geometry):
             if scenarios and scenario not in scenarios:
                 continue
             boxes = [box for target in boxes if (box := bounded(target, width, height)) is not None]
             images[scenario] += 1
             for name, model in candidates.items():
+                started = perf_counter()
                 hits = [type(hit)(box, hit.score) for hit in model(image)
                         if (box := bounded(hit.box, width, height)) is not None]
-                if name == "neural_multiview":
+                if name in ("neural_multiview", "deployed_face"):
                     hits = suppress(hits)
+                times[scenario, name].append((perf_counter() - started) * 1000)
                 result = counts(hits, boxes)
                 totals[scenario, "all", name].update(result)
                 if scenario == "original":
                     totals[scenario, group, name].update(result)
-    return {"images": dict(images), "results": {
-        f"{scenario}/{group}/{name}": rates(result)
-        for (scenario, group, name), result in sorted(totals.items())}}
+    return {
+        "images": dict(images),
+        "results": {
+            f"{scenario}/{group}/{name}": rates(result)
+            for (scenario, group, name), result in sorted(totals.items())
+        },
+        "timing_ms": {
+            f"{scenario}/{name}": {
+                "p50": round(median(samples), 1),
+                "p95": round(sorted(samples)[ceil(.95 * len(samples)) - 1], 1),
+            }
+            for (scenario, name), samples in sorted(times.items())
+        },
+    }
 
 
 def original_spot(root, models):
@@ -167,6 +187,7 @@ def main():
     parser.add_argument("--assets", type=Path, default=Path("work/s5/assets"))
     parser.add_argument("--plates", type=Path)
     parser.add_argument("--faces", type=Path)
+    parser.add_argument("--face-split", choices=("legacy", "holdout"), default="legacy")
     parser.add_argument("--original-spots", type=Path)
     parser.add_argument("--scenario", action="append", help="Run only the selected scenario. Can be repeated.")
     args = parser.parse_args()
@@ -180,10 +201,19 @@ def main():
             results["plate_spot"] = original_spot(args.original_spots, {"cascade": cascade,
                                                        "neural_full": model, "neural_multiview": lambda f: suppress(multi(f))})
         if args.plates:
-            results["plates"] = evaluate(load_plates(args.plates), model, cascade, args.scenario)
+            results["plates"] = evaluate(
+                load_plates(args.plates),
+                {"cascade": cascade, "neural_full": model, "neural_multiview": MultiView(model)},
+                args.scenario,
+            )
     if args.faces:
-        results["faces"] = evaluate(load_faces(args.faces), Faces(args.assets),
-                                    Cascade(data / "haarcascade_frontalface_default.xml"), args.scenario)
+        model = Faces(args.assets)
+        results["faces"] = evaluate(
+            load_faces(args.faces, args.face_split),
+            {"cascade": Cascade(data / "haarcascade_frontalface_default.xml"),
+             "neural_full": model, "neural_multiview": MultiView(model), "deployed_face": face_views(args.assets)},
+            args.scenario, mirror_geometry=(args.face_split == "holdout"),
+        )
     if not results:
         parser.error("Select at least one annotated dataset")
     print(json.dumps(results, indent=2, sort_keys=True))
