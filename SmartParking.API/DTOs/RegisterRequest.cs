@@ -1,15 +1,21 @@
-﻿namespace SmartParking.API.DTOs
+using System.ComponentModel.DataAnnotations;
+
+namespace SmartParking.API.DTOs;
+
+public sealed class RegisterRequest
 {
-    public class RegisterRequest
-    {
-        public string FullName { get; set; } = string.Empty;
+    [Required, StringLength(100)]
+    public string FullName { get; set; } = "";
 
-        public string Email { get; set; } = string.Empty;
+    [Required, StringLength(100), EmailAddress]
+    public string Email { get; set; } = "";
 
-        public string? Phone { get; set; }
+    [StringLength(20)]
+    public string? Phone { get; set; }
 
-        public string Password { get; set; } = string.Empty;
+    [Required, StringLength(72, MinimumLength = 8)]
+    public string Password { get; set; } = "";
 
-        public string Role { get; set; } = "driver";
-    }
+    [Required, RegularExpression("driver|provider", ErrorMessage = "Role must be driver or provider.")]
+    public string Role { get; set; } = "driver";
 }

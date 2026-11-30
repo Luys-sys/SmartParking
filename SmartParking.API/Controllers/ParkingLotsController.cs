@@ -1,159 +1,151 @@
-﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using SmartParking.API.Data;
+using SmartParking.API.DTOs;
 using SmartParking.API.Models;
+using SmartParking.API.Services;
 
-namespace SmartParking.API.Controllers
+namespace SmartParking.API.Controllers;
+
+[ApiController]
+[Route("api/[controller]")]
+public sealed class ParkingLotsController(ApplicationDbContext context) : ControllerBase
 {
-    [Route("api/[controller]")]
-    [ApiController]
-    public class ParkingLotsController : ControllerBase
+    [HttpGet]
+    public async Task<IActionResult> GetParkingLots(CancellationToken cancellationToken) =>
+        Ok(await context.ParkingLots.AsNoTracking().OrderByDescending(lot => lot.LotId)
+            .ToListAsync(cancellationToken));
+
+    [HttpGet("provider/{providerId:int}")]
+    [Authorize(Roles = "provider")]
+    public async Task<IActionResult> GetProviderParkingLots(int providerId, CancellationToken cancellationToken)
     {
-        private readonly ApplicationDbContext _context;
+        if (providerId != User.AccountId())
+            return Forbid();
 
-        public ParkingLotsController(ApplicationDbContext context)
+        return Ok(await context.ParkingLots.AsNoTracking().Where(lot => lot.ProviderId == providerId)
+            .OrderByDescending(lot => lot.LotId).ToListAsync(cancellationToken));
+    }
+
+    [HttpPost]
+    [Authorize(Roles = "provider")]
+    public async Task<IActionResult> CreateParkingLot(SaveParkingLotRequest request, CancellationToken cancellationToken)
+    {
+        var accountId = User.AccountId();
+        if (request.ProviderId is int providerId && providerId != accountId)
+            return Forbid();
+
+        var parkingLot = new ParkingLot { ProviderId = accountId };
+        ApplyRequest(parkingLot, request);
+
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        context.ParkingLots.Add(parkingLot);
+        await context.SaveChangesAsync(cancellationToken);
+        AddSlots(parkingLot.LotId, [], request.TotalSpaces);
+        await context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return Ok(new
         {
-            _context = context;
+            message = "Parking lot and slots created successfully.",
+            parkingLot,
+            createdSlots = request.TotalSpaces
+        });
+    }
+
+    [HttpPut("{id:int}")]
+    [Authorize(Roles = "provider")]
+    public async Task<IActionResult> UpdateParkingLot(int id, SaveParkingLotRequest request,
+        CancellationToken cancellationToken)
+    {
+        var accountId = User.AccountId();
+        if (request.ProviderId is int providerId && providerId != accountId)
+            return Forbid();
+
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        var parkingLot = await context.LockParkingLot(id, cancellationToken);
+        if (parkingLot?.ProviderId != accountId)
+            return NotFound(new { message = "Parking lot not found." });
+
+        var slots = await context.ParkingSlots.Where(slot => slot.LotId == id).OrderBy(slot => slot.SlotId)
+            .ToListAsync(cancellationToken);
+        if (request.TotalSpaces > slots.Count)
+            AddSlots(id, slots, request.TotalSpaces - slots.Count);
+        else if (request.TotalSpaces < slots.Count)
+            context.ParkingSlots.RemoveRange(slots.Skip(request.TotalSpaces));
+        ApplyRequest(parkingLot, request);
+
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 547 })
+        {
+            return Conflict(new { message = "The slots being removed have reservation or session history." });
         }
 
-        [HttpGet]
-        public async Task<IActionResult> GetParkingLots()
-        {
-            var parkingLots = await _context.ParkingLots
-                .OrderByDescending(p => p.LotId)
-                .ToListAsync();
+        return Ok(parkingLot);
+    }
 
-            return Ok(parkingLots);
+    [HttpDelete("{id:int}")]
+    [Authorize(Roles = "provider")]
+    public async Task<IActionResult> DeleteParkingLot(int id, [FromQuery] int? providerId,
+        CancellationToken cancellationToken)
+    {
+        var accountId = User.AccountId();
+        if (providerId.HasValue && providerId != accountId)
+            return Forbid();
+
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        var parkingLot = await context.LockParkingLot(id, cancellationToken);
+        if (parkingLot?.ProviderId != accountId)
+            return NotFound(new { message = "Parking lot not found." });
+
+        try
+        {
+            var slots = await context.ParkingSlots.Where(slot => slot.LotId == id).ToListAsync(cancellationToken);
+            context.ParkingSlots.RemoveRange(slots);
+            await context.SaveChangesAsync(cancellationToken);
+            context.ParkingLots.Remove(parkingLot);
+            await context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 547 })
+        {
+            return Conflict(new { message = "Parking lot has reservation or session history." });
         }
 
-        [HttpGet("provider/{providerId:int}")]
-        public async Task<IActionResult> GetProviderParkingLots(int providerId)
+        return NoContent();
+    }
+
+    private static void ApplyRequest(ParkingLot parkingLot, SaveParkingLotRequest request)
+    {
+        parkingLot.LotName = request.LotName.Trim();
+        parkingLot.Address = request.Address.Trim();
+        parkingLot.TotalSpaces = request.TotalSpaces;
+    }
+
+    private void AddSlots(int lotId, IReadOnlyCollection<ParkingSlot> existingSlots, int count)
+    {
+        var names = existingSlots.Select(slot => slot.SlotNumber).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        for (var next = 1; count > 0; next++)
         {
-            var parkingLots = await _context.ParkingLots
-                .Where(p => p.ProviderId == providerId)
-                .OrderByDescending(p => p.LotId)
-                .ToListAsync();
+            var name = $"A{next}";
+            if (!names.Add(name))
+                continue;
 
-            return Ok(parkingLots);
-        }
-
-        [HttpPost]
-        public async Task<IActionResult> CreateParkingLot(ParkingLot parkingLot)
-        {
-            if (string.IsNullOrWhiteSpace(parkingLot.LotName) ||
-                string.IsNullOrWhiteSpace(parkingLot.Address) ||
-                parkingLot.TotalSpaces <= 0)
+            context.ParkingSlots.Add(new ParkingSlot
             {
-                return BadRequest(new
-                {
-                    message = "Parking name, address and total spaces are required."
-                });
-            }
-
-            parkingLot.LotId = 0;
-            parkingLot.LotName = parkingLot.LotName.Trim();
-            parkingLot.Address = parkingLot.Address.Trim();
-
-            await using var transaction =
-                await _context.Database.BeginTransactionAsync();
-
-            try
-            {
-                _context.ParkingLots.Add(parkingLot);
-                await _context.SaveChangesAsync();
-
-                var parkingSlots = new List<ParkingSlot>();
-
-                for (int i = 1; i <= parkingLot.TotalSpaces; i++)
-                {
-                    parkingSlots.Add(new ParkingSlot
-                    {
-                        LotId = parkingLot.LotId,
-                        SlotNumber = $"A{i}",
-                        FloorLevel = 1,
-                        SlotType = "standard",
-                        Status = "available"
-                    });
-                }
-
-                _context.ParkingSlots.AddRange(parkingSlots);
-                await _context.SaveChangesAsync();
-
-                await transaction.CommitAsync();
-
-                return Ok(new
-                {
-                    message = "Parking lot and slots created successfully.",
-                    parkingLot,
-                    createdSlots = parkingSlots.Count
-                });
-            }
-            catch
-            {
-                await transaction.RollbackAsync();
-                throw;
-            }
-        }
-
-        [HttpPut("{id:int}")]
-        public async Task<IActionResult> UpdateParkingLot(
-            int id,
-            ParkingLot updatedParkingLot
-        )
-        {
-            var parkingLot = await _context.ParkingLots.FindAsync(id);
-
-            if (parkingLot == null)
-            {
-                return NotFound(new { message = "Parking lot not found." });
-            }
-
-            if (parkingLot.ProviderId != updatedParkingLot.ProviderId)
-            {
-                return Forbid();
-            }
-
-            if (string.IsNullOrWhiteSpace(updatedParkingLot.LotName) ||
-                string.IsNullOrWhiteSpace(updatedParkingLot.Address) ||
-                updatedParkingLot.TotalSpaces <= 0)
-            {
-                return BadRequest(new
-                {
-                    message = "Parking name, address and total spaces are required."
-                });
-            }
-
-            parkingLot.LotName = updatedParkingLot.LotName.Trim();
-            parkingLot.Address = updatedParkingLot.Address.Trim();
-            parkingLot.TotalSpaces = updatedParkingLot.TotalSpaces;
-
-            await _context.SaveChangesAsync();
-
-            return Ok(parkingLot);
-        }
-
-        [HttpDelete("{id:int}")]
-        public async Task<IActionResult> DeleteParkingLot(
-            int id,
-            [FromQuery] int providerId
-        )
-        {
-            var parkingLot = await _context.ParkingLots.FindAsync(id);
-
-            if (parkingLot == null)
-            {
-                return NotFound(new { message = "Parking lot not found." });
-            }
-
-            if (parkingLot.ProviderId != providerId)
-            {
-                return Forbid();
-            }
-
-            _context.ParkingLots.Remove(parkingLot);
-            await _context.SaveChangesAsync();
-
-            return NoContent();
+                LotId = lotId,
+                SlotNumber = name,
+                FloorLevel = 1,
+                SlotType = "standard",
+                Status = "available"
+            });
+            count--;
         }
     }
 }

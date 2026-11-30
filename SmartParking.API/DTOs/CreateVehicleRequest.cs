@@ -1,13 +1,17 @@
-﻿namespace SmartParking.API.DTOs
+using System.ComponentModel.DataAnnotations;
+
+namespace SmartParking.API.DTOs;
+
+public sealed class CreateVehicleRequest
 {
-    public class CreateVehicleRequest
-    {
-        public int UserId { get; set; }
+    public int? UserId { get; set; }
 
-        public string PlateNumber { get; set; } = string.Empty;
+    [Required, StringLength(20)]
+    public string PlateNumber { get; set; } = "";
 
-        public string Model { get; set; } = string.Empty;
+    [Required, StringLength(50)]
+    public string Model { get; set; } = "";
 
-        public string Color { get; set; } = string.Empty;
-    }
+    [Required, StringLength(30)]
+    public string Color { get; set; } = "";
 }

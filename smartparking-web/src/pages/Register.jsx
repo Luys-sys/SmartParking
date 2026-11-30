@@ -52,8 +52,13 @@ function Register() {
       return;
     }
 
-    if (formData.password.length < 6) {
-      setErrorMessage("Password must contain at least 6 characters.");
+    if (formData.password.length < 8) {
+      setErrorMessage("Password must contain at least 8 characters.");
+      return;
+    }
+
+    if (new TextEncoder().encode(formData.password).length > 72) {
+      setErrorMessage("Password must use at most 72 UTF-8 bytes.");
       return;
     }
 
@@ -66,7 +71,7 @@ function Register() {
         phone: formData.phone.trim() || null,
         password: formData.password,
         role: formData.role,
-      });
+      }, { authenticated: false });
 
       setSuccessMessage("Account created successfully. Redirecting to login...");
 
@@ -158,7 +163,7 @@ function Register() {
               value={formData.password}
               onChange={handleChange}
               autoComplete="new-password"
-              helperText="Minimum 6 characters"
+              helperText="At least 8 characters and at most 72 UTF-8 bytes"
               fullWidth
               required
               sx={{ mb: 2 }}

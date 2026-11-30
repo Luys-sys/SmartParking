@@ -1,0 +1,205 @@
+const assert = require("node:assert/strict");
+const { randomUUID } = require("node:crypto");
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
+
+const frontend = (process.env.VERIFY_FRONTEND_URL || "http://localhost:5173").replace(/\/$/, "");
+const api = (process.env.VERIFY_API_URL || "http://localhost:5015/api").replace(/\/$/, "");
+const unique = randomUUID().slice(0, 8);
+const password = randomUUID();
+const storageKey = "smartparking.session.v1";
+const errors = [];
+
+function apiRequest(request, method, endpoint) {
+  return request.method() === method && request.url().toLowerCase() === (api + endpoint).toLowerCase();
+}
+
+function trackRequests(page, calls) {
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("request", (request) => {
+    const url = request.url().toLowerCase();
+    if (!url.startsWith(api.toLowerCase() + "/")) return;
+    calls.push({
+      path: url.slice(api.length),
+      method: request.method(),
+      bearer: Boolean(request.headers().authorization),
+    });
+  });
+}
+
+async function signup(page, role) {
+  const email = `s5-${role}-${unique}@example.invalid`;
+  await page.goto(frontend + "/register");
+  await page.getByLabel("Full name").fill(`Browser Test ${role}`);
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  if (role === "provider") {
+    await page.getByRole("combobox", { name: "Account type" }).click();
+    await page.getByRole("option", { name: "Parking Provider" }).click();
+  }
+  await page.getByRole("button", { name: "Register" }).click();
+  await page.waitForURL(frontend + "/login");
+  return email;
+}
+
+async function login(page, email, role) {
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Login" }).click();
+  await page.waitForURL(frontend + "/" + role);
+  const heading = role === "provider" ? "Provider Dashboard" : "Driver Dashboard";
+  await page.getByRole("heading", { name: heading }).waitFor();
+}
+
+async function provisionLot(provider) {
+  const name = `Browser Lot ${unique}`;
+  await provider.getByLabel("Parking name").fill(name);
+  await provider.getByLabel("Address").fill("University demo");
+  await provider.getByLabel("Total spaces").fill("3");
+
+  const creation = provider.waitForResponse((response) => apiRequest(response.request(), "POST", "/ParkingLots"));
+  await provider.getByRole("button", { name: "Add Parking Lot" }).click();
+  const response = await creation;
+  assert.ok(response.ok(), `Provider lot creation returned ${response.status()}`);
+  assert.equal((await response.json()).createdSlots, 3);
+  assert.equal(Object.hasOwn(response.request().postDataJSON(), "providerId"), false);
+
+  await provider.getByRole("article", { name }).waitFor();
+  await provider.getByRole("button", { name: `Edit ${name}` }).click();
+  const editing = provider.getByRole("dialog", { name: "Edit Parking Lot" });
+  const updatedName = name + " updated";
+  await editing.getByLabel("Parking name").fill(updatedName);
+  await editing.getByRole("button", { name: "Save Changes" }).click();
+  await provider.getByRole("article", { name: updatedName }).waitFor();
+  return updatedName;
+}
+
+async function bookSlot(driver, lotName) {
+  await driver.getByLabel("Plate number").fill(`DEMO${unique.toUpperCase()}`);
+  await driver.getByLabel("Model").fill("Demo Vehicle");
+  await driver.getByLabel("Color").fill("Blue");
+  const vehicle = driver.waitForResponse((response) => apiRequest(response.request(), "POST", "/Vehicles"));
+  await driver.getByRole("button", { name: "Add Vehicle" }).click();
+  const vehicleResponse = await vehicle;
+  assert.ok(vehicleResponse.ok(), `Vehicle creation returned ${vehicleResponse.status()}`);
+  assert.equal(Object.hasOwn(vehicleResponse.request().postDataJSON(), "userId"), false);
+
+  const lot = driver.getByRole("article", { name: lotName });
+  await lot.getByRole("button", { name: "Reserve" }).click();
+  const dialog = driver.getByRole("dialog", { name: `Reserve ${lotName}` });
+
+  const start = new Date(Math.ceil(Date.now() / 60_000) * 60_000 + 86_400_000);
+  const end = new Date(start.getTime() + 3_600_000);
+  const localInput = (date) => driver.evaluate((timestamp) => {
+    const time = new Date(timestamp);
+    return new Date(timestamp - time.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+  }, date.getTime());
+
+  await dialog.getByLabel("Start time").fill(await localInput(start));
+  await dialog.getByLabel("End time").fill(await localInput(end));
+  const booking = driver.waitForResponse((response) => apiRequest(response.request(), "POST", "/Reservations"));
+  await dialog.getByRole("button", { name: "Confirm Reservation" }).click();
+
+  const bookingResponse = await booking;
+  assert.ok(bookingResponse.ok(), `Reservation returned ${bookingResponse.status()}`);
+  const body = bookingResponse.request().postDataJSON();
+  assert.equal(body.startTime, start.toISOString());
+  assert.equal(body.endTime, end.toISOString());
+  await driver.getByText(/Reservation created successfully/).waitFor();
+}
+
+async function checkLiveMap(driver) {
+  const feed = await fetch(api + "/occupancy");
+  assert.ok(feed.ok, `Public occupancy returned ${feed.status}`);
+  const rows = await feed.json();
+  assert.ok(Array.isArray(rows) && rows.length === 3, "Expected three calibrated demo slots");
+
+  const view = driver.getByRole("region", { name: "Live parking availability" });
+  await view.getByRole("img", { name: "Schematic of monitored parking spaces" }).waitFor();
+  assert.equal(await view.locator("polygon").count(), 3);
+  assert.equal(await view.locator("svg image, video, canvas").count(), 0);
+  for (const state of ["Free", "Occupied", "Unknown"]) {
+    await view.getByText(new RegExp(`^${state} \\d+$`)).waitFor();
+  }
+  await view.getByText("Camera-observed occupancy and reservations are tracked separately.").waitFor();
+  const publishedAt = view.locator("time").first();
+  const timestamp = await publishedAt.getAttribute("datetime");
+  await driver.waitForFunction((previous) => {
+    const published = document.querySelector('[aria-labelledby="live-occupancy-title"] time');
+    return published?.dateTime && published.dateTime !== previous;
+  }, timestamp, { timeout: 40_000 });
+  await driver.setViewportSize({ width: 390, height: 844 });
+  assert.equal(await view.locator("polygon").count(), 3);
+  assert.ok(await view.evaluate((element) => element.getBoundingClientRect().width < 390));
+}
+
+async function verify() {
+  const options = process.env.CHROMIUM_EXECUTABLE ? { executablePath: process.env.CHROMIUM_EXECUTABLE } : {};
+  const browser = await chromium.launch(options);
+
+  try {
+    const provider = await browser.newPage();
+    const providerCalls = [];
+    trackRequests(provider, providerCalls);
+    const providerEmail = await signup(provider, "provider");
+    await login(provider, providerEmail, "provider");
+    const lotName = await provisionLot(provider);
+
+    await provider.reload();
+    await provider.getByRole("article", { name: lotName }).waitFor();
+    await provider.getByRole("button", { name: "Logout" }).click();
+    await provider.waitForURL(frontend + "/login");
+    await provider.goto(frontend + "/provider");
+    await provider.waitForURL(frontend + "/login");
+
+    const driver = await browser.newPage({ timezoneId: "America/New_York" });
+    const driverCalls = [];
+    trackRequests(driver, driverCalls);
+    const driverEmail = await signup(driver, "driver");
+    await login(driver, driverEmail, "driver");
+
+    await driver.goto(frontend + "/provider");
+    await driver.waitForURL(frontend + "/driver");
+    await bookSlot(driver, lotName);
+    await checkLiveMap(driver);
+
+    assert.ok(providerCalls.some((call) => call.path === "/parkinglots" && call.method === "POST" && call.bearer));
+    assert.ok(driverCalls.some((call) => call.path === "/vehicles" && call.method === "POST" && call.bearer));
+    assert.ok(driverCalls.some((call) => call.path === "/occupancy" && !call.bearer));
+    assert.equal([...providerCalls, ...driverCalls].some(
+      (call) => (call.path.startsWith("/auth/") || call.path === "/occupancy") && call.bearer,
+    ), false);
+
+    const protectedRequest = (url) => url.href.toLowerCase() === (api + "/ParkingLots").toLowerCase();
+    await driver.route(protectedRequest, (route) => {
+      if (route.request().method() !== "GET") return route.continue();
+      return route.fulfill({
+        status: 401,
+        headers: { "Access-Control-Allow-Origin": frontend },
+      });
+    });
+    await driver.reload();
+    await driver.waitForURL(frontend + "/login");
+    assert.equal(await driver.evaluate((key) => !sessionStorage.getItem(key), storageKey), true);
+    await driver.unroute(protectedRequest);
+
+    await login(driver, driverEmail, "driver");
+    await driver.evaluate((key) => {
+      const session = JSON.parse(sessionStorage.getItem(key));
+      session.expiresAt = new Date(Date.now() + 4_000).toISOString();
+      sessionStorage.setItem(key, JSON.stringify(session));
+    }, storageKey);
+    await driver.reload();
+    await driver.waitForURL(frontend + "/login", { timeout: 15_000 });
+    assert.equal(await driver.evaluate((key) => !sessionStorage.getItem(key), storageKey), true);
+
+    assert.deepEqual(errors, []);
+    console.log("PASS Chromium signup/login, role navigation, provider create/edit, authenticated vehicle/reservation, anonymous live map and polling, reload, logout, 401 and expiry");
+  } finally {
+    await browser.close();
+  }
+}
+
+verify().catch((error) => {
+  console.error(String(error.message).replaceAll(password, "[test password]"));
+  process.exitCode = 1;
+});

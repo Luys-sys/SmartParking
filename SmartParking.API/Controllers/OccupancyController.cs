@@ -1,6 +1,7 @@
 using System.Data.Common;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SmartParking.API.Data;
@@ -9,6 +10,7 @@ using SmartParking.API.DTOs;
 namespace SmartParking.API.Controllers;
 
 [ApiController]
+[AllowAnonymous]
 [Route("api/occupancy")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class OccupancyController(

@@ -25,6 +25,7 @@ import AddIcon from "@mui/icons-material/Add";
 import EventAvailableIcon from "@mui/icons-material/EventAvailable";
 import { useEffect, useState } from "react";
 import api from "../services/api";
+import { useSession } from "../services/session";
 
 const emptyVehicleForm = {
   plateNumber: "",
@@ -58,8 +59,7 @@ function DriverDashboard() {
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
 
-  const storedUser = localStorage.getItem("user");
-  const currentUser = storedUser ? JSON.parse(storedUser) : null;
+  const currentUser = useSession()?.user;
   const userId = currentUser?.userId;
   const isLoading = Boolean(userId) && loadingDashboard;
 
@@ -116,7 +116,6 @@ function DriverDashboard() {
       setIsSubmittingVehicle(true);
 
       await api.post("/Vehicles", {
-        userId,
         plateNumber: vehicleForm.plateNumber.trim(),
         model: vehicleForm.model.trim(),
         color: vehicleForm.color.trim(),
@@ -178,11 +177,10 @@ function DriverDashboard() {
       return;
     }
 
-    if (
-      new Date(reservationForm.startTime) >=
-      new Date(reservationForm.endTime)
-    ) {
-      setErrorMessage("End time must be later than start time.");
+    const start = new Date(reservationForm.startTime);
+    const end = new Date(reservationForm.endTime);
+    if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || start >= end) {
+      setErrorMessage("End time must be later than a valid start time.");
       return;
     }
 
@@ -192,8 +190,8 @@ function DriverDashboard() {
       const response = await api.post("/Reservations", {
         assignmentId: Number(reservationForm.assignmentId),
         lotId: selectedParkingLot.lotId,
-        startTime: reservationForm.startTime,
-        endTime: reservationForm.endTime,
+        startTime: start.toISOString(),
+        endTime: end.toISOString(),
       });
 
       closeReservationDialog();
@@ -490,6 +488,8 @@ function DriverDashboard() {
                   key={parkingLot.lotId}
                 >
                   <Card
+                    component="article"
+                    aria-label={parkingLot.lotName}
                     variant="outlined"
                     sx={{ borderRadius: 3, height: "100%" }}
                   >

@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SmartParking.API.Data;
 
@@ -6,6 +7,8 @@ namespace SmartParking.API.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Authorize(Roles = "admin")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public class TestController : ControllerBase
     {
         private readonly ApplicationDbContext _context;

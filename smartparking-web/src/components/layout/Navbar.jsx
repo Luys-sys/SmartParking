@@ -8,16 +8,16 @@ import {
 import LocalParkingIcon from "@mui/icons-material/LocalParking";
 import LogoutIcon from "@mui/icons-material/Logout";
 import { useNavigate } from "react-router-dom";
+import { clearSession, useSession } from "../../services/session";
 
 function Navbar() {
   const navigate = useNavigate();
 
-  const storedUser = localStorage.getItem("user");
-  const user = storedUser ? JSON.parse(storedUser) : null;
+  const user = useSession()?.user;
 
   const handleLogout = () => {
-    localStorage.removeItem("user");
-    navigate("/login");
+    clearSession();
+    navigate("/login", { replace: true });
   };
 
   const getInitial = () => {

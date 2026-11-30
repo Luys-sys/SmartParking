@@ -23,7 +23,11 @@ function LiveOccupancy({ parkingLots }) {
     let timer;
     async function refresh() {
       try {
-        const { data } = await api.get("/occupancy", { signal: controller.signal, timeout: 8000 });
+        const { data } = await api.get("/occupancy", {
+          signal: controller.signal,
+          timeout: 8000,
+          authenticated: false,
+        });
         if (!controller.signal.aborted) setView({ status: "ready", rows: data });
       } catch {
         if (!controller.signal.aborted) setView({ status: "unavailable", rows: [] });

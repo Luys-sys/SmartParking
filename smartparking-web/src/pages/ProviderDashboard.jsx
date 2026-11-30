@@ -24,6 +24,7 @@ import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
 import { useCallback, useEffect, useState } from "react";
 import api from "../services/api";
+import { useSession } from "../services/session";
 
 const emptyForm = {
   lotName: "",
@@ -43,9 +44,7 @@ function ProviderDashboard() {
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
 
-  const storedUser = localStorage.getItem("user");
-  const currentUser = storedUser ? JSON.parse(storedUser) : null;
-  const providerId = currentUser?.userId;
+  const providerId = useSession()?.user.userId;
 
   const isLoading = Boolean(providerId) && loadingLots;
   const loadParkingLots = useCallback((signal) => {
@@ -106,7 +105,6 @@ function ProviderDashboard() {
         lotName: formData.lotName.trim(),
         address: formData.address.trim(),
         totalSpaces,
-        providerId,
       });
 
       setFormData(emptyForm);
@@ -130,7 +128,6 @@ function ProviderDashboard() {
       lotName: parkingLot.lotName,
       address: parkingLot.address,
       totalSpaces: parkingLot.totalSpaces,
-      providerId: parkingLot.providerId,
     });
   };
 
@@ -161,11 +158,9 @@ function ProviderDashboard() {
       setErrorMessage("");
 
       await api.put(`/ParkingLots/${editData.lotId}`, {
-        lotId: editData.lotId,
         lotName: editData.lotName.trim(),
         address: editData.address.trim(),
         totalSpaces,
-        providerId,
       });
 
       setEditData(null);
@@ -195,9 +190,7 @@ function ProviderDashboard() {
       setErrorMessage("");
       setSuccessMessage("");
 
-      await api.delete(
-        `/ParkingLots/${parkingLot.lotId}?providerId=${providerId}`
-      );
+      await api.delete(`/ParkingLots/${parkingLot.lotId}`);
 
       setSuccessMessage("Parking lot deleted successfully.");
       setIsLoading(true);
@@ -373,6 +366,8 @@ function ProviderDashboard() {
                   {parkingLots.map((parkingLot) => (
                     <Card
                       key={parkingLot.lotId}
+                      component="article"
+                      aria-label={parkingLot.lotName}
                       variant="outlined"
                       sx={{ borderRadius: 3 }}
                     >
@@ -400,6 +395,7 @@ function ProviderDashboard() {
                           <Stack direction="row">
                             <Tooltip title="Edit">
                               <IconButton
+                                aria-label={`Edit ${parkingLot.lotName}`}
                                 onClick={() =>
                                   openEditDialog(parkingLot)
                                 }
@@ -410,6 +406,7 @@ function ProviderDashboard() {
 
                             <Tooltip title="Delete">
                               <IconButton
+                                aria-label={`Delete ${parkingLot.lotName}`}
                                 color="error"
                                 disabled={
                                   deletingId === parkingLot.lotId

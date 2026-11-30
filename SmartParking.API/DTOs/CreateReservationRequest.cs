@@ -1,13 +1,18 @@
-﻿namespace SmartParking.API.DTOs
+using System.ComponentModel.DataAnnotations;
+
+namespace SmartParking.API.DTOs;
+
+public sealed class CreateReservationRequest
 {
-    public class CreateReservationRequest
-    {
-        public int AssignmentId { get; set; }
+    [Range(1, int.MaxValue)]
+    public int AssignmentId { get; set; }
 
-        public int LotId { get; set; }
+    [Range(1, int.MaxValue)]
+    public int LotId { get; set; }
 
-        public DateTime StartTime { get; set; }
+    [Required]
+    public DateTimeOffset? StartTime { get; set; }
 
-        public DateTime EndTime { get; set; }
-    }
+    [Required]
+    public DateTimeOffset? EndTime { get; set; }
 }

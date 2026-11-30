@@ -1,145 +1,87 @@
-﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using SmartParking.API.Data;
 using SmartParking.API.DTOs;
 using SmartParking.API.Models;
+using SmartParking.API.Services;
 
-namespace SmartParking.API.Controllers
+namespace SmartParking.API.Controllers;
+
+[Route("api/[controller]")]
+[ApiController]
+[Authorize(Roles = AccountClaims.DriverOrProvider)]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+public sealed class VehiclesController(ApplicationDbContext context) : ControllerBase
 {
-    [Route("api/[controller]")]
-    [ApiController]
-    public class VehiclesController : ControllerBase
+    [HttpGet("user/{userId:int}")]
+    public async Task<IActionResult> GetUserVehicles(int userId, CancellationToken cancellationToken)
     {
-        private readonly ApplicationDbContext _context;
+        if (userId != User.AccountId())
+            return Forbid();
 
-        public VehiclesController(ApplicationDbContext context)
-        {
-            _context = context;
-        }
-
-        [HttpGet("user/{userId:int}")]
-        public async Task<IActionResult> GetUserVehicles(int userId)
-        {
-            var vehicles = await (
-                from assignment in _context.VehicleAssignments
-                join vehicle in _context.Vehicles
-                    on assignment.VehicleId equals vehicle.VehicleId
-                where assignment.UserId == userId
-                orderby assignment.AssignedAt descending
-                select new
-                {
-                    assignment.AssignmentId,
-                    vehicle.VehicleId,
-                    vehicle.PlateNumber,
-                    vehicle.Model,
-                    vehicle.Color,
-                    assignment.AssignedAt
-                }
-            ).ToListAsync();
-
-            return Ok(vehicles);
-        }
-
-        [HttpPost]
-        public async Task<IActionResult> CreateVehicle(
-            CreateVehicleRequest request
-        )
-        {
-            if (
-                request.UserId <= 0 ||
-                string.IsNullOrWhiteSpace(request.PlateNumber) ||
-                string.IsNullOrWhiteSpace(request.Model) ||
-                string.IsNullOrWhiteSpace(request.Color)
-            )
+        var vehicles = await (
+            from assignment in context.VehicleAssignments
+            join vehicle in context.Vehicles on assignment.VehicleId equals vehicle.VehicleId
+            where assignment.UserId == userId
+            orderby assignment.AssignedAt descending
+            select new
             {
-                return BadRequest(new
-                {
-                    message = "User, plate number, model and color are required."
-                });
-            }
+                assignment.AssignmentId,
+                vehicle.VehicleId,
+                vehicle.PlateNumber,
+                vehicle.Model,
+                vehicle.Color,
+                assignment.AssignedAt
+            }).ToListAsync(cancellationToken);
 
-            var userExists = await _context.Users
-                .AnyAsync(user => user.UserId == request.UserId);
-
-            if (!userExists)
-            {
-                return NotFound(new { message = "User not found." });
-            }
-
-            var normalizedPlateNumber = request.PlateNumber
-                .Trim()
-                .ToUpper();
-
-            await using var transaction =
-                await _context.Database.BeginTransactionAsync();
-
-            try
-            {
-                var vehicle = await _context.Vehicles
-                    .FirstOrDefaultAsync(v =>
-                        v.PlateNumber.ToUpper() == normalizedPlateNumber
-                    );
-
-                var isNewVehicle = vehicle == null;
-
-                if (vehicle == null)
-                {
-                    vehicle = new Vehicle
-                    {
-                        PlateNumber = normalizedPlateNumber,
-                        Model = request.Model.Trim(),
-                        Color = request.Color.Trim()
-                    };
-
-                    _context.Vehicles.Add(vehicle);
-                    await _context.SaveChangesAsync();
-                }
-
-                var assignmentExists = await _context.VehicleAssignments
-                    .AnyAsync(assignment =>
-                        assignment.UserId == request.UserId &&
-                        assignment.VehicleId == vehicle.VehicleId
-                    );
-
-                if (assignmentExists)
-                {
-                    await transaction.RollbackAsync();
-
-                    return BadRequest(new
-                    {
-                        message = "This vehicle is already assigned to this user."
-                    });
-                }
-
-                var assignment = new VehicleAssignment
-                {
-                    UserId = request.UserId,
-                    VehicleId = vehicle.VehicleId,
-                    AssignedAt = DateTime.Now
-                };
-
-                _context.VehicleAssignments.Add(assignment);
-                await _context.SaveChangesAsync();
-
-                await transaction.CommitAsync();
-
-                return Ok(new
-                {
-                    message = isNewVehicle
-                        ? "Vehicle added and assigned successfully."
-                        : "Existing vehicle assigned successfully.",
-                    assignmentId = assignment.AssignmentId,
-                    vehicleId = vehicle.VehicleId,
-                    vehicle.PlateNumber,
-                    vehicle.Model,
-                    vehicle.Color
-                });
-            }
-            catch
-            {
-                await transaction.RollbackAsync();
-                throw;
-            }
-        }
+        return Ok(vehicles);
     }
+
+    [HttpPost]
+    public async Task<IActionResult> CreateVehicle(CreateVehicleRequest request, CancellationToken cancellationToken)
+    {
+        var accountId = User.AccountId();
+        if (request.UserId is int userId && userId != accountId)
+            return Forbid();
+
+        var plate = request.PlateNumber.Trim().ToUpperInvariant();
+        if (plate.Length > 20 || plate.Any(char.IsControl))
+            return BadRequest(new { message = "Invalid plate number." });
+
+        // A submitted plate is not proof of ownership. Keep existing associations without granting new ones.
+        if (await context.Vehicles.AnyAsync(vehicle => vehicle.PlateNumber.ToUpper() == plate, cancellationToken))
+            return VehicleUnavailable();
+
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        var vehicle = new Vehicle { PlateNumber = plate, Model = request.Model.Trim(), Color = request.Color.Trim() };
+        var assignment = new VehicleAssignment { UserId = accountId, AssignedAt = DateTime.UtcNow };
+        try
+        {
+            context.Vehicles.Add(vehicle);
+            await context.SaveChangesAsync(cancellationToken);
+            assignment.VehicleId = vehicle.VehicleId;
+            context.VehicleAssignments.Add(assignment);
+            await context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 2601 or 2627 })
+        {
+            return VehicleUnavailable();
+        }
+
+        return Ok(new
+        {
+            message = "Vehicle added and assigned successfully.",
+            assignmentId = assignment.AssignmentId,
+            vehicleId = vehicle.VehicleId,
+            vehicle.PlateNumber,
+            vehicle.Model,
+            vehicle.Color
+        });
+    }
+
+    private BadRequestObjectResult VehicleUnavailable() =>
+        BadRequest(new { message = "Vehicle could not be assigned." });
 }

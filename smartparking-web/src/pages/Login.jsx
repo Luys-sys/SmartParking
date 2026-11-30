@@ -12,6 +12,7 @@ import {
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../services/api";
+import { sessionHome, startSession } from "../services/session";
 
 function Login() {
   const navigate = useNavigate();
@@ -33,22 +34,14 @@ function Login() {
     try {
       setIsLoading(true);
 
-      const response = await api.post("/Auth/login", {
+      const { data } = await api.post("/Auth/login", {
         email: email.trim(),
         password,
-      });
+      }, { authenticated: false });
 
-      const user = response.data.user;
-
-      localStorage.setItem("user", JSON.stringify(user));
-
-      if (user.role === "provider") {
-        navigate("/provider");
-      } else if (user.role === "admin") {
-        navigate("/admin");
-      } else {
-        navigate("/driver");
-      }
+      const user = startSession(data);
+      setPassword("");
+      navigate(sessionHome(user.role), { replace: true });
     } catch (error) {
       setErrorMessage(
         error.response?.data?.message ||

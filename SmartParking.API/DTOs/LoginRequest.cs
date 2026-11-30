@@ -1,9 +1,12 @@
-﻿namespace SmartParking.API.DTOs
-{
-    public class LoginRequest
-    {
-        public string Email { get; set; } = string.Empty;
+using System.ComponentModel.DataAnnotations;
 
-        public string Password { get; set; } = string.Empty;
-    }
+namespace SmartParking.API.DTOs;
+
+public sealed class LoginRequest
+{
+    [Required, StringLength(100), EmailAddress]
+    public string Email { get; set; } = "";
+
+    [Required, StringLength(72)]
+    public string Password { get; set; } = "";
 }
