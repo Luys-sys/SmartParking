@@ -6,6 +6,7 @@ import {
 } from "react-router-dom";
 
 import Login from "../pages/Login";
+import LiveMonitoring from "../pages/LiveMonitoring";
 import Register from "../pages/Register";
 import AdminDashboard from "../pages/AdminDashboard";
 import DriverDashboard from "../pages/DriverDashboard";
@@ -16,10 +17,11 @@ function AppRoutes() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/" element={<Navigate to="/login" replace />} />
+        <Route path="/" element={<Navigate to="/monitoring" replace />} />
 
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
+        <Route path="/monitoring" element={<LiveMonitoring />} />
 
         <Route
           path="/driver"

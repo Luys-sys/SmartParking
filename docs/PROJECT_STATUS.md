@@ -1,5 +1,11 @@
 # S5 project status
 
+## Public preview follow-up from 80033ac
+
+The existing port 5173 preview pointed at the legacy API on port 5015. That API allowed anonymous parking inventory reads. At `80033ac`, the React application showed S5 inside the signed-in Driver dashboard, and neither the landing page nor the Provider dashboard linked to it.
+
+The site now opens on **Smart Parking Live Monitoring**. Both dashboards and the sign-in page link to the public monitor. The monitor displays the schematic, physical occupancy counts, the 15-second refresh interval, source and processing state, publication time, and privacy limits. The original Driver card and both authenticated workflows remain available. The preview can run from a revision-marked production build with a same-origin API proxy. [Browser and demonstration evidence](FINAL_REPORT.md) · [UI walkthrough](USER_GUIDE.md)
+
 ## Final completion pass from f3f9be5
 
 | Workstream | Status |

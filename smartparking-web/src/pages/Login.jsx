@@ -10,7 +10,8 @@ import {
   Typography,
 } from "@mui/material";
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import SensorsIcon from "@mui/icons-material/Sensors";
+import { Link as RouterLink, useNavigate } from "react-router-dom";
 import api from "../services/api";
 import { sessionHome, startSession } from "../services/session";
 
@@ -117,6 +118,11 @@ function Login() {
               )}
             </Button>
           </Box>
+
+          <Button component={RouterLink} to="/monitoring" variant="outlined" fullWidth
+            startIcon={<SensorsIcon />} sx={{ mt: 2, textTransform: "none" }}>
+            Live Monitoring
+          </Button>
 
           <Typography textAlign="center" mt={3}>
             Don’t have an account?{" "}
