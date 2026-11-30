@@ -1,40 +1,7 @@
 from dataclasses import dataclass
-from pathlib import Path
 
+from .privacy import RedactedFrame
 from .quiet_cv import cv2, np
-
-
-class Redactor:
-    def __init__(self, face_path=None, plate_path=None):
-        data = Path(cv2.data.haarcascades)
-        self.cascades = [
-            cv2.CascadeClassifier(str(face_path or data / "haarcascade_frontalface_default.xml")),
-            cv2.CascadeClassifier(str(plate_path or data / "haarcascade_russian_plate_number.xml")),
-        ]
-        if any(cascade.empty() for cascade in self.cascades):
-            raise ValueError("Privacy detectors could not be loaded")
-
-    def __call__(self, frame):
-        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-        gray = cv2.equalizeHist(gray)
-        boxes = [
-            box
-            for cascade in self.cascades
-            for box in cascade.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=4)
-        ]
-        private = frame.copy()
-        height, width = frame.shape[:2]
-        for x, y, w, h in boxes:
-            margin = round(max(w, h) * 0.18)
-            region = private[max(0, y - margin): min(height, y + h + margin),
-                             max(0, x - margin): min(width, x + w + margin)]
-            if region.size:
-                coarse = cv2.resize(region, (min(4, region.shape[1]), min(4, region.shape[0])),
-                                    interpolation=cv2.INTER_AREA)
-                blurred = cv2.GaussianBlur(coarse, (5, 5), 0)
-                region[:] = cv2.resize(blurred, (region.shape[1], region.shape[0]),
-                                       interpolation=cv2.INTER_LINEAR)
-        return private
 
 
 @dataclass(frozen=True)
@@ -111,12 +78,26 @@ class Pipeline:
             return "invalid_frame", None
         try:
             private = self.redact(frame)
-        except (cv2.error, ValueError):
+            if (not isinstance(private, RedactedFrame) or not isinstance(private.pixels, np.ndarray)
+                    or private.pixels.dtype != frame.dtype or private.pixels.shape != frame.shape
+                    or np.shares_memory(private.pixels, frame)):
+                return "privacy_error", None
+            occlusions = [np.asarray(region, dtype=np.float32) for region in private.regions]
+        except Exception:
+            # A failed privacy pass must never fall back to the original frame.
             return "privacy_error", None
         try:
-            vehicles = self.detect(private)
-            return "ok", [classify(poly, area, vehicles) for poly, area in zip(self.polygons, self.areas)]
-        except (cv2.error, ValueError, OverflowError):
+            vehicles = self.detect(private.pixels)
+            results = []
+            for polygon, area in zip(self.polygons, self.areas):
+                state, confidence = classify(polygon, area, vehicles)
+                # Summing intersections gives a conservative upper bound when masks overlap.
+                if state == "free" and sum(cv2.intersectConvexConvex(polygon, mask)[0]
+                                           for mask in occlusions) >= area * 0.35:
+                    state = "unknown"
+                results.append((state, confidence))
+            return "ok", results
+        except Exception:
             return "inference_error", None
 
 

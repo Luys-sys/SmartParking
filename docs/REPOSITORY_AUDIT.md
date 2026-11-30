@@ -1,6 +1,6 @@
 # Repository audit
 
-Baseline: commit `db8bb36`.
+Baseline: commit `db8bb36`. The original export is described here for audit provenance. The current tree uses the schema-only `database/bootstrap.sql`; legacy SQL seed records are absent from the current tree.
 
 | Area | Source evidence and baseline |
 | --- | --- |

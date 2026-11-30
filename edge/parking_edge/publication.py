@@ -5,8 +5,22 @@ import time
 from datetime import timedelta
 from pathlib import Path
 
+PUBLIC_FILES = ("occupancy.geojson", "parking-map.svg", "occupancy.json")
 
-def rows(camera, connection, observation, now, stale_seconds, source_mode):
+
+def prepare_directory(directory, private_paths):
+    directory = directory.resolve()
+    if any(path.resolve().is_relative_to(directory) for path in private_paths):
+        raise ValueError("Private inputs must be outside the public directory")
+    directory.mkdir(parents=True, exist_ok=True)
+    for entry in directory.iterdir():
+        if (entry.is_symlink() or not entry.is_file()
+                or not (entry.name in PUBLIC_FILES or entry.name.startswith(".pending-"))):
+            raise ValueError("The output directory must be dedicated to public snapshots")
+    return directory
+
+
+def rows(camera, connection, observation, now, stale_seconds, source_mode, failure=None):
     if observation is not None:
         observed_at, processing, result = observation
         expires = observed_at + timedelta(seconds=stale_seconds)
@@ -16,7 +30,7 @@ def rows(camera, connection, observation, now, stale_seconds, source_mode):
     else:
         observed_at = expires = None
         freshness = "unavailable"
-        processing = "disconnected" if connection == "reconnecting" else "waiting"
+        processing = failure or ("disconnected" if connection == "reconnecting" else "waiting")
         result = None
     return [
         {
@@ -91,7 +105,8 @@ def atomic_write(path, content):
                                          prefix=".pending-", delete=False) as file:
             temp = Path(file.name)
             file.write(content)
-            os.fchmod(file.fileno(), 0o644)
+        if os.name != "nt":
+            temp.chmod(0o644)
         temp.replace(path)
     finally:
         if temp is not None:

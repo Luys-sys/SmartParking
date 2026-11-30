@@ -10,9 +10,10 @@ from jsonschema import Draft202012Validator, FormatChecker
 from parking_edge.__main__ import Processor, healthy
 from parking_edge.capture import Capture, Sample
 from parking_edge.config import load_camera
-from parking_edge.publication import fixed_rate, geojson, publish, rows
+from parking_edge.publication import fixed_rate, geojson, prepare_directory, publish, rows
 from parking_edge.quiet_cv import np
-from parking_edge.vision import Pipeline, Redactor, Vehicle
+from parking_edge.privacy import Detection, RedactedFrame, Redactor
+from parking_edge.vision import Pipeline, Vehicle
 
 ROOT = Path(__file__).resolve().parents[1]
 CAMERA = load_camera(ROOT / "config/demo.json")
@@ -28,18 +29,10 @@ def textured_frame():
 
 class PrivacyAndInferenceTests(unittest.TestCase):
     def test_redaction_precedes_detection_and_preserves_input(self):
-        class Cascade:
-            def __init__(self, box):
-                self.box = box
-
-            def detectMultiScale(self, gray, **_):
-                self.gray = gray
-                return [self.box]
-
-        redactor = Redactor()
-        face = Cascade((64, 64, 32, 32))
-        plate = Cascade((160, 100, 40, 20))
-        redactor.cascades = [face, plate]
+        redactor = Redactor.__new__(Redactor)
+        redactor.face = lambda _: [Detection((64, 64, 96, 96), 0.8)]
+        redactor.plate = lambda _: [Detection((160, 100, 200, 120), 0.7)]
+        redactor.masks = (((250, 150), (270, 150), (270, 170), (250, 170)),)
         frame = textured_frame()
         original = frame.copy()
 
@@ -47,16 +40,18 @@ class PrivacyAndInferenceTests(unittest.TestCase):
             self.assertFalse(np.shares_memory(frame, private))
             self.assertLess(private[64:96, 64:96].std(), frame[64:96, 64:96].std())
             self.assertLess(private[100:120, 160:200].std(), frame[100:120, 160:200].std())
+            self.assertTrue((private[65:95, 65:95] == 114).all())
+            self.assertTrue((private[101:119, 161:199] == 114).all())
+            self.assertTrue((private[153:167, 253:267] == 114).all())
             self.assertTrue(np.array_equal(frame[250:280], private[250:280]))
             return []
 
         self.assertEqual(Pipeline(CAMERA, redactor, detect).process(frame)[0], "ok")
         self.assertTrue(np.array_equal(frame, original))
-        self.assertEqual(face.gray.shape, plate.gray.shape)
 
     def test_invalid_frames_and_privacy_error_do_not_reach_inference(self):
         def bad_redactor(_):
-            raise ValueError("private details")
+            raise RuntimeError("private details")
         def detect(_):
             self.fail("Invalid frame reached vehicle detector")
         pipeline = Pipeline(CAMERA, bad_redactor, detect)
@@ -64,20 +59,34 @@ class PrivacyAndInferenceTests(unittest.TestCase):
             self.assertEqual(pipeline.process(invalid), ("invalid_frame", None))
         self.assertEqual(pipeline.process(textured_frame()), ("privacy_error", None))
 
+    def test_redactor_returning_invalid_or_shared_buffer_is_fail_closed(self):
+        frame = textured_frame()
+        for redact in (lambda _: None, lambda pixels: pixels.copy(), lambda pixels: RedactedFrame(pixels.view()),
+                       lambda pixels: RedactedFrame(pixels[:, :100].copy())):
+            with self.subTest(redactor=redact):
+                pipeline = Pipeline(CAMERA, redact, lambda _: self.fail("Raw frame reached inference"))
+                self.assertEqual(pipeline.process(frame), ("privacy_error", None))
+
     def test_inference_error_fails_closed(self):
         def detect(_):
             raise ValueError("invalid output")
-        self.assertEqual(Pipeline(CAMERA, lambda frame: frame.copy(), detect).process(textured_frame()),
+        self.assertEqual(Pipeline(CAMERA, lambda frame: RedactedFrame(frame.copy()), detect).process(textured_frame()),
                          ("inference_error", None))
 
     def test_occupied_borderline_and_free(self):
-        pipeline = Pipeline(CAMERA, lambda frame: frame.copy(), lambda _: [
+        pipeline = Pipeline(CAMERA, lambda frame: RedactedFrame(frame.copy()), lambda _: [
             Vehicle((139, 12, 110, 65), 0.91),
             Vehicle((90, 352, 20, 73), 0.72),
         ])
         status, result = pipeline.process(textured_frame())
         self.assertEqual(status, "ok")
         self.assertEqual(result, [("occupied", 0.91), ("unknown", None), ("free", None)])
+
+    def test_heavy_redaction_prevents_false_free(self):
+        redact = lambda frame: RedactedFrame(frame.copy(), (CAMERA.slots[0].polygon,))
+        pipeline = Pipeline(CAMERA, redact, lambda _: [])
+        self.assertEqual(pipeline.process(textured_frame()),
+                         ("ok", [("unknown", None), ("free", None), ("free", None)]))
 
 
 class SchemaTests(unittest.TestCase):
@@ -131,6 +140,24 @@ class SchemaTests(unittest.TestCase):
         snapshot[0]["location"] = None
         self.assertEqual(len(geojson(snapshot)["features"]), 2)
 
+    def test_public_directory_refuses_private_inputs_and_unexpected_files(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp) / "public"
+            self.assertEqual(prepare_directory(directory, []), directory.resolve())
+            with self.assertRaisesRegex(ValueError, "Private inputs"):
+                prepare_directory(directory, [directory / "capture.mp4"])
+            payload = directory / "capture.mp4"
+            payload.touch()
+            with self.assertRaisesRegex(ValueError, "dedicated"):
+                prepare_directory(directory, [])
+
+    def test_model_startup_failure_snapshot_has_no_observed_time(self):
+        items = json.loads(json.dumps(rows(CAMERA, "connecting", None, NOW, 30, "video",
+                                          failure="privacy_error")))
+        self.validator.validate(items)
+        self.assertTrue(all(row["processingStatus"] == "privacy_error" and row["occupancy"] == "unknown"
+                            and row["observedAt"] is None for row in items))
+
     def test_calibration_rejects_bad_polygon_and_duplicate_ids(self):
         original = json.loads((ROOT / "config/demo.json").read_text())
         with tempfile.TemporaryDirectory() as temp:
@@ -147,6 +174,29 @@ class SchemaTests(unittest.TestCase):
 
 
 class RuntimeTests(unittest.TestCase):
+    def test_fixed_rate_skips_missed_ticks_without_a_burst(self):
+        class Clock:
+            now = 0
+            stopped = False
+
+            def is_set(self):
+                return self.stopped
+
+            def wait(self, delay):
+                self.now += delay
+                return self.stopped
+
+        clock = Clock()
+        ticks = []
+
+        def task():
+            ticks.append(clock.now)
+            clock.now += 33 if len(ticks) == 1 else 0
+            clock.stopped = len(ticks) == 3
+
+        fixed_rate(clock, task, 15, lambda: clock.now)
+        self.assertEqual(ticks, [0, 45, 60])
+
     def test_fixed_rate_15_seconds_without_worker_drift(self):
         class Clock:
             now = 0

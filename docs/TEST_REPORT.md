@@ -1,6 +1,8 @@
 # S5 test report
 
-## Executed checks
+See the [quality report](QUALITY_REPORT.md) for the current regression suite results and [privacy evaluation](PRIVACY_EVALUATION.md) for the annotated benchmark.
+
+## MVP checks at e7602af
 
 The test environment was Linux x86-64 with Python 3.12, OpenCV 4.12.0, .NET 8, Node 24, Chromium and Docker Engine 29. The database run used a disposable SQL Server 2022 Developer instance, version 16.0.4325.4.
 

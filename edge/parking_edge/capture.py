@@ -58,11 +58,14 @@ class Capture:
                                   Sample(number, generation, datetime.now(timezone.utc), frame))
                         if not self.live:
                             self.stop.wait(max(0, started + period - time.monotonic()))
-            except (cv2.error, OSError, ValueError):
-                pass
+            except Exception:
+                read_frame = False
             finally:
                 if cap is not None:
-                    cap.release()
+                    try:
+                        cap.release()
+                    except Exception:
+                        read_frame = False
             if not self.live and read_frame:
                 # Loop a finite demo clip at its source frame rate.
                 continue

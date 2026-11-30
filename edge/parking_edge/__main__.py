@@ -9,9 +9,9 @@ from pathlib import Path
 
 from .capture import Capture
 from .config import load_camera, seconds, source_settings
-from .publication import fixed_rate, publish, rows
-from .quiet_cv import cv2
-from .vision import Pipeline, Redactor, Vehicles
+from .publication import fixed_rate, prepare_directory, publish, rows
+from .privacy import Redactor
+from .vision import Pipeline, Vehicles
 
 LOG = logging.getLogger("parking-edge")
 
@@ -70,17 +70,34 @@ def main():
         if sys.argv[1:]:
             LOG.error("Usage: python -m parking_edge [--healthcheck]")
             return 2
-        camera = load_camera(os.environ.get("PARKING_CONFIG", "edge/config/demo.json"))
+        calibration = Path(os.environ.get("PARKING_CONFIG", "edge/config/demo.json"))
+        camera = load_camera(calibration)
         source, live = source_settings()
-        model = os.environ.get("PARKING_MODEL", "work/s5/assets/yolox-s.onnx")
+        model = Path(os.environ.get("PARKING_MODEL", "work/s5/assets/yolox-s.onnx"))
+        privacy_assets = Path(os.environ.get("PARKING_PRIVACY_ASSETS", str(model.parent)))
+        face_override = os.environ.get("PARKING_FACE_CASCADE")
+        plate_override = os.environ.get("PARKING_PLATE_CASCADE")
+        source_file = os.environ.get("PARKING_SOURCE_FILE")
+        private_paths = [calibration, model, privacy_assets]
+        private_paths += [Path(path) for path in (face_override, plate_override, source_file) if path]
+        if not live:
+            private_paths.append(Path(source))
+        directory = prepare_directory(directory, private_paths)
         processing_interval = seconds("PARKING_PROCESS_SECONDS", 1, 0.1, 60)
         score = seconds("PARKING_VEHICLE_SCORE", 0.35, 0.01, 0.99)
-        redactor = Redactor(os.environ.get("PARKING_FACE_CASCADE"), os.environ.get("PARKING_PLATE_CASCADE"))
-        pipeline = Pipeline(camera, redactor, Vehicles(model, score))
-        directory.mkdir(parents=True, exist_ok=True)
-    except (OSError, ValueError, TypeError, KeyError, IndexError, cv2.error):
+    except Exception:
         if sys.argv[1:] != ["--healthcheck"]:
             LOG.error("Startup failed. Check source, calibration, model, timing and output configuration.")
+        return 1
+    try:
+        redactor = Redactor(privacy_assets, face_override, plate_override, camera.privacy_masks)
+    except Exception:
+        mark_startup_failure(directory, camera, stale, live, "privacy_error")
+        return 1
+    try:
+        pipeline = Pipeline(camera, redactor, Vehicles(model, score))
+    except Exception:
+        mark_startup_failure(directory, camera, stale, live, "inference_error")
         return 1
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
@@ -116,6 +133,16 @@ def main():
         for thread in threads:
             thread.join(timeout=4)
     return 0
+
+
+def mark_startup_failure(directory, camera, stale, live, failure):
+    LOG.error("Model startup failed: %s", failure)
+    items = rows(camera, "connecting", None, datetime.now(timezone.utc), stale, "rtsp" if live else "video",
+                 failure=failure)
+    try:
+        publish(directory, items, camera)
+    except OSError:
+        LOG.error("Could not publish the startup failure state")
 
 
 if __name__ == "__main__":

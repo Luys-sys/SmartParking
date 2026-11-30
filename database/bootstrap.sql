@@ -1,4 +1,4 @@
--- Clean development schema derived from script.sql. Run once on SQL Server 2022
+-- Clean development schema derived from the original SQL export. Run once on SQL Server 2022
 -- or later against an empty environment. No seed records or Windows paths.
 USE master;
 GO

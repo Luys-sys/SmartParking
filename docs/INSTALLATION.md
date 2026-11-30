@@ -1,5 +1,7 @@
 # Installation and demonstration
 
+[Complete Windows and PowerShell walkthrough](WINDOWS_DEMO.md)
+
 ## Edge service with Docker
 
 Use Docker Engine with Compose v2, Python 3.12 and curl. Run from the repository root.
@@ -38,7 +40,7 @@ For another local clip, set `PARKING_SOURCE` to the file and update `PARKING_CON
 ## Live RTSP setup
 
 1. Put the source URL on one line in a private file such as `work/s5/camera-url.private`. Restrict it to the edge user. Supply the source over a trusted camera network or a protected tunnel.
-2. Draw strictly convex polygons for marked spaces on a privately accessed calibration frame. Save the width and height of that frame. Use the lot and slot IDs from SQL and optionally record the independently surveyed location of each space. Start from `edge/config/demo.json`. See the [semantic model](SEMANTIC_MODEL.md).
+2. Draw strictly convex polygons for marked spaces on a privately accessed calibration frame. Save the width and height of that frame. Use the lot and slot IDs from SQL and optionally record the independently surveyed location of each space. Start from `edge/config/demo.json`. Optionally add up to 64 private `privacyMasks` polygons covering persistent pedestrian paths or fixed sensitive areas. The masks use the same pixel coordinates as slots. See the [semantic model](SEMANTIC_MODEL.md).
 3. For the host process, set `PARKING_SOURCE_FILE` and `PARKING_CONFIG` to those private files. For Docker, run:
 
 ```bash
@@ -57,12 +59,13 @@ EDGE_RTSP_SECRET=./work/s5/camera-url.private EDGE_CONFIG_FILE=./work/s5/camera.
 | `PARKING_PROCESS_SECONDS` | 1 second, range 0.1–60. This schedules latest-frame inference. |
 | `PARKING_STALE_SECONDS` | 30 seconds, at least one publication interval and at most 1,800. |
 | `PARKING_VEHICLE_SCORE` | 0.35, range 0.01–0.99. This is a detection score threshold. |
+| `PARKING_PRIVACY_ASSETS` | Optional host directory for the pinned privacy model files. Defaults to the vehicle model directory. |
 | `PARKING_FACE_CASCADE`, `PARKING_PLATE_CASCADE` | Optional paths to validated OpenCV cascade XML models. In Compose, place them in the read-only assets directory and use container paths. |
 | `EDGE_UID`, `EDGE_GID`, `EDGE_ASSETS_DIR`, `EDGE_CONFIG_FILE`, `EDGE_PUBLIC_DIR` | Compose overrides for host ownership and mounts. See `.env.example`. |
 
 ## SQL Server and the application
 
-The edge runs independently. For the full demo, use SQL Server 2022 or newer, the .NET 8 SDK and Node 22.13+ or 24. Use a fresh development database and apply `database/bootstrap.sql` once. The original `script.sql` is a historical SQL Server export with platform-specific paths, example rows and obsolete objects.
+The edge runs independently. For the full demo, use SQL Server 2022 or newer, the .NET 8 SDK and Node 22.13+ or 24. Use a fresh development database and apply `database/bootstrap.sql` once. The historical export was removed from the current tree because it contained sample identity and vehicle data. The portable bootstrap contains schema only.
 
 Example with an isolated SQL Server 2022 Docker instance on an x86-64 host. Run from the repository root in Bash. Choose a strong local development password when prompted and keep it in the current shell.
 
@@ -118,6 +121,6 @@ With FFmpeg installed, create an optional 48-second input that holds three actua
 
 ```bash
 ./scripts/prepare-defense-video.sh
-PARKING_SOURCE=/assets/defense-demo.mp4 EDGE_UID="$(id -u)" EDGE_GID="$(id -g)" \
+PARKING_SOURCE=/assets/defense-demo-v2.mp4 EDGE_UID="$(id -u)" EDGE_GID="$(id -g)" \
   docker compose -p smartparking-s5 up -d --force-recreate edge
 ```

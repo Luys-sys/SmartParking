@@ -6,7 +6,7 @@ Sign in to the existing driver dashboard. **Live parking availability** lists th
 
 - **Free** indicates that the detector found no vehicle covering a significant portion of the mapped space in the last valid sample.
 - **Occupied** indicates a matching vehicle detection.
-- **Unknown** indicates a borderline overlap or an unavailable, invalid or outdated observation.
+- **Unknown** indicates a borderline overlap, heavy privacy masking or an unavailable, invalid or outdated observation.
 - **Updated** is the last publication time. **Observed** is the frame receipt time at the edge. The status line reports the camera or recorded video connection.
 
 The map shows numbered slot polygons over a plain background. It includes counts and per-slot labels. A **Recorded video** label identifies observations from a local file. Use the existing reservation form for a scheduled reservation.

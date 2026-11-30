@@ -24,7 +24,7 @@ One camera calibration maps multiple existing physical spaces in a lot. The sema
 
 1. Calibrate vertices on the source's native resolution. Plot each slot in boundary order without repeated or collinear vertices. The process rejects frames with incompatible dimensions.
 2. Use survey data or explicitly chosen geographic points for the public index. Pixel vertices provide image-space geometry and cannot supply latitude or longitude without a separate georeferencing process.
-3. Calculate the area of each vehicle box intersecting a convex slot polygon. Divide by the slot polygon area. At 30% or more, classify the slot as occupied. From 10% to below 30%, return unknown unless another qualifying vehicle marks the slot occupied. Below 10%, a valid inference reports free.
+3. Calculate the area of each vehicle box intersecting a convex slot polygon. Divide by the slot polygon area. At 30% or more, classify the slot as occupied. From 10% to below 30%, return unknown unless another qualifying vehicle marks the slot occupied. Below 10%, a valid inference reports free unless its slot intersects privacy masks by a combined area of at least 35%. That condition yields unknown. Overlapping masks are counted conservatively.
 4. Apply the freshness deadline before using a result. Static clients should also compare current time with `publishedAt` and treat a publication older than 45 seconds at the default update rate as unavailable. The API applies both deadlines automatically.
 
 Detector boxes are approximations. The static demo uses illustrative geographic points and drawn regions on a traffic clip. Ground truth in a deployment depends on its own calibration and validation.

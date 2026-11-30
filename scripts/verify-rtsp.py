@@ -22,9 +22,11 @@ def stop(process):
             process.wait()
 
 
-def wait_for(snapshot, connection, processing):
+def wait_for(snapshot, connection, processing, publisher=None):
     deadline = time.monotonic() + 35
     while time.monotonic() < deadline:
+        if publisher is not None and publisher.poll() is not None:
+            raise RuntimeError("The disposable test publisher exited before the expected state")
         try:
             rows = json.loads(snapshot.read_text())
             if rows[0]["connectionStatus"] == connection and rows[0]["processingStatus"] == processing:
@@ -43,10 +45,11 @@ def verify(directory, port):
     public = directory / "public"
     snapshot = public / "occupancy.json"
     environment = dict(os.environ, PYTHONPATH=str(ROOT / "edge"), PARKING_SOURCE_FILE=str(source),
-                       PARKING_OUTPUT=str(public), PARKING_PUBLISH_SECONDS="2", PARKING_STALE_SECONDS="5")
+                       PARKING_OUTPUT=str(public), PARKING_PUBLISH_SECONDS="2", PARKING_STALE_SECONDS="12")
     stream = [
         "ffmpeg", "-nostdin", "-loglevel", "error", "-re", "-stream_loop", "-1",
-        "-i", "work/s5/assets/car-detection.mp4", "-c:v", "copy", "-an", "-f", "rtsp",
+        "-i", "work/s5/assets/car-detection.mp4", "-c:v", "libx264", "-preset", "ultrafast",
+        "-tune", "zerolatency", "-threads", "1", "-g", "12", "-an", "-f", "rtsp",
         "-rtsp_transport", "tcp", f"rtsp://{local}",
     ]
     publisher = None
@@ -61,13 +64,13 @@ def verify(directory, port):
             offline = wait_for(snapshot, "reconnecting", "disconnected")
             assert all(row["occupancy"] == "unknown" and row["observedAt"] is None for row in offline)
             publisher = start_stream()
-            first = wait_for(snapshot, "connected", "ok")
+            first = wait_for(snapshot, "connected", "ok", publisher)
             assert all(row["sourceMode"] == "rtsp" and row["observedAt"] is not None for row in first)
             stop(publisher)
             offline = wait_for(snapshot, "reconnecting", "disconnected")
             assert all(row["occupancy"] == "unknown" for row in offline)
             publisher = start_stream()
-            second = wait_for(snapshot, "connected", "ok")
+            second = wait_for(snapshot, "connected", "ok", publisher)
             assert second[0]["observedAt"] > first[0]["observedAt"]
         finally:
             stop(publisher)

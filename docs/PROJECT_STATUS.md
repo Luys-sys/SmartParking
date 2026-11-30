@@ -1,5 +1,18 @@
 # S5 project status
 
+## Quality pass after e7602af
+
+| Area | Completed and verified |
+| --- | --- |
+| Privacy detection | Investigated the three original plate examples and evaluated 180 annotated plates and 648 annotated faces. Deployed YOLOv9-t and SCRFD, with measured recall of 99.44% and 68.83% respectively on the original benchmark subsets. |
+| Safe failure and visuals | Added independent redacted-buffer checks, opaque cores, fixed masks, unknown on heavy coverage or detector failure, and a guarded public output directory. 17 Python tests and a real missing-model startup passed. |
+| Cadence and integration | Confirmed the 15-second worker meets the assignment's scheduler-equivalence clause. Final Docker cadence, RTSP, SQL/API and Chromium regressions passed. |
+| Source, security and Windows | Removed the seed-record export from the source tip, cleared production npm audit findings, reviewed history and documentation, and added the complete PowerShell walkthrough. |
+
+Physical-camera calibration and privacy performance, native Windows execution, and legacy backend authorization remain open. See the [quality report](QUALITY_REPORT.md), [privacy evaluation](PRIVACY_EVALUATION.md) and [Windows guide](WINDOWS_DEMO.md).
+
+## Initial MVP
+
 The supplied SmartParking checkout at `db8bb36` is the baseline for `feature/s5-privacy-parking`. Development and test activity used local resources.
 
 | Phase | Completed work and main files | Verification and remaining work |

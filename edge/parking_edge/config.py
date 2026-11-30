@@ -26,6 +26,7 @@ class Camera:
     width: int
     height: int
     slots: tuple[Slot, ...]
+    privacy_masks: tuple = ()
 
 
 def _keys(value, required, optional=()):
@@ -51,9 +52,30 @@ def _point(value):
     return value
 
 
+def _polygon(vertices, width, height):
+    if not isinstance(vertices, list) or not 3 <= len(vertices) <= 16:
+        raise ValueError("Invalid vertex count")
+    polygon = tuple(
+        (_integer(x, 0, width - 1), _integer(y, 0, height - 1))
+        for x, y in map(_point, vertices)
+    )
+    contour = np.asarray(polygon, dtype=np.int32)
+    # Compare the ordered boundary to the hull. Reject interior, duplicate,
+    # collinear and self-intersecting vertex orders before using OpenCV.
+    hull = cv2.convexHull(contour).reshape(-1, 2).tolist()
+    boundary = [list(point) for point in polygon]
+    if len(hull) != len(boundary) or hull[0] not in boundary:
+        raise ValueError("Polygon must be strictly convex")
+    start = boundary.index(hull[0])
+    rotated = boundary[start:] + boundary[:start]
+    if rotated != hull and rotated != hull[:1] + hull[:0:-1]:
+        raise ValueError("Polygon vertices must follow the boundary")
+    return polygon
+
+
 def load_camera(path):
     data = json.loads(Path(path).read_text(encoding="utf-8"))
-    _keys(data, ("cameraId", "lotId", "frameSize", "slots"))
+    _keys(data, ("cameraId", "lotId", "frameSize", "slots"), ("privacyMasks",))
     camera_id = data["cameraId"]
     if not isinstance(camera_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,48}", camera_id):
         raise ValueError("Invalid camera ID")
@@ -71,24 +93,7 @@ def load_camera(path):
         if slot_id in ids:
             raise ValueError("Duplicate slot ID")
         ids.add(slot_id)
-        vertices = item["polygon"]
-        if not isinstance(vertices, list) or not 3 <= len(vertices) <= 16:
-            raise ValueError("Invalid vertex count")
-        polygon = tuple(
-            (_integer(x, 0, width - 1), _integer(y, 0, height - 1))
-            for x, y in map(_point, vertices)
-        )
-        contour = np.asarray(polygon, dtype=np.int32)
-        # Compare the ordered boundary to the hull. Reject interior, duplicate,
-        # collinear and self-intersecting vertex orders before using OpenCV.
-        hull = cv2.convexHull(contour).reshape(-1, 2).tolist()
-        boundary = [list(point) for point in polygon]
-        if len(hull) != len(boundary) or hull[0] not in boundary:
-            raise ValueError("Polygon must be strictly convex")
-        start = boundary.index(hull[0])
-        rotated = boundary[start:] + boundary[:start]
-        if rotated != hull and rotated != hull[:1] + hull[:0:-1]:
-            raise ValueError("Polygon vertices must follow the boundary")
+        polygon = _polygon(item["polygon"], width, height)
         space = item["vehicleSpace"]
         _keys(space, ("widthM", "lengthM", "type"))
         if space["type"] not in ("standard", "disabled", "electric", "vip"):
@@ -100,7 +105,11 @@ def load_camera(path):
             location = (_number(point["longitude"], -180, 180), _number(point["latitude"], -90, 90))
         slots.append(Slot(slot_id, polygon, _number(space["widthM"], 0.1, 30),
                           _number(space["lengthM"], 0.1, 40), space["type"], location))
-    return Camera(camera_id, lot_id, width, height, tuple(slots))
+    masks = data.get("privacyMasks", [])
+    if not isinstance(masks, list) or len(masks) > 64:
+        raise ValueError("Invalid privacy mask count")
+    return Camera(camera_id, lot_id, width, height, tuple(slots),
+                  tuple(_polygon(mask, width, height) for mask in masks))
 
 
 def source_settings():
@@ -108,12 +117,12 @@ def source_settings():
     value = Path(secret).read_text(encoding="utf-8").strip() if secret else os.environ.get("PARKING_SOURCE", "")
     if not value or any(ord(char) < 32 for char in value):
         raise ValueError("Camera source is required")
-    url = urlsplit(value)
-    if url.scheme in ("rtsp", "rtsps") and url.hostname:
-        return value, True
-    if url.scheme or not Path(value).is_file():
-        raise ValueError("Expected RTSP or a local file")
-    return str(Path(value).resolve()), False
+    if value.lower().startswith(("rtsp://", "rtsps://")):
+        if urlsplit(value).hostname:
+            return value, True
+    elif Path(value).is_file():
+        return str(Path(value).resolve()), False
+    raise ValueError("Expected RTSP or a local file")
 
 
 def seconds(name, default, minimum, maximum):
