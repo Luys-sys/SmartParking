@@ -4,12 +4,12 @@ Use the prepared `defense-demo-v3.mp4` input. The preparation script holds three
 
 ## Walkthrough
 
-1. Start the edge, API and frontend. Show Docker health and the application login screen. [Windows workflow](WINDOWS_DEMO.md), [Docker workflow](DOCKER_DEPLOYMENT.md)
-2. Register and sign in as a provider. Create a lot with three standard slots. Use an empty database so the three slot IDs align with the default calibration. Point out the convex pixel polygons and the separately configured WGS84 points.
-3. Register and sign in as a separate driver. Look at the three counts and schematic polygons. Show the recorded-source label, connection and publication time.
+1. Start SQL Server, the edge, API and frontend. Show Docker health and open the public **Smart Parking Live Monitoring** landing page. [Windows workflow](WINDOWS_DEMO.md), [Docker workflow](DOCKER_DEPLOYMENT.md)
+2. Choose **Sign in**, then **Register**. Create a Provider account and add a lot with three standard slots. Use an empty database so the slot IDs align with the default calibration. Select **Live Monitoring** in the Provider navigation to show the schematic polygons and counts.
+3. Register and sign in as a separate Driver. Open **Live Monitoring** and show **Total**, **Free**, **Occupied** and **Unknown**, plus the recorded source, connection, processing state, last publication time and privacy limits. The Driver dashboard also shows a compact map.
 4. The first recorded hold produces free spaces. The next two recorded holds drive occupied results in different regions. The deliberately dark interval causes `invalid_frame` and unknown. Let the clip wrap once if you start watching mid-cycle.
 5. Show that timestamps progress about every 15 seconds and inspect the root JSON array and GeoJSON FeatureCollection. The SVG contains only geometry. An occupancy output contains current observations, so compare snapshots while the clip runs.
-6. Add a demo vehicle and reserve a **future** slot. Switch to the reservation view to show the driver record, then observe the live card continue to follow video. The camera does not assign or cancel bookings.
+6. Add a demo vehicle and reserve a **future** slot. Show the confirmed time window and slot under **My Reservations**, then observe Live Monitoring continue to follow the video. The camera does not assign or cancel bookings.
 7. Stop the edge and keep the API and frontend running. After up to 45 seconds from the last publication, the API renders unknown occupancy and connection with the original publication time. Start the same edge container and show a fresh snapshot. This tests loss of publication through the visible application.
 8. Run the optional loopback test below to demonstrate an actual stream interruption and reconnect instead of waiting on a physical camera.
 

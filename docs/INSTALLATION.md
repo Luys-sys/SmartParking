@@ -100,7 +100,7 @@ npm ci
 VITE_API_BASE_URL=http://localhost:5015/api npm run dev
 ```
 
-Open `http://localhost:5173`. First create a provider account and use the provider dashboard to add a lot with three spaces. On an empty database these normally receive lot ID 1 and slot IDs 1, 2 and 3. On an existing database look up the actual IDs and edit the calibration before starting or restarting the edge.
+Open `http://localhost:5173` to see **Smart Parking Live Monitoring**. Choose **Sign in**, then **Register**. Create a Provider account and use its dashboard to add a lot with three spaces. On an empty database these normally receive lot ID 1 and slot IDs 1, 2 and 3. On an existing database look up the actual IDs and edit the calibration before starting or restarting the edge.
 
 ```sql
 SELECT l.lot_id, s.slot_id, s.slot_number
@@ -109,7 +109,7 @@ JOIN dbo.ParkingSlot AS s ON s.lot_id = l.lot_id
 ORDER BY l.lot_id, s.slot_id;
 ```
 
-Register and sign in as a driver. Confirm that the live card displays the configured lot, current counts and observation time. Inspect `/api/occupancy` and `/api/occupancy/geojson` on the local API. Register a vehicle and reserve a space to demonstrate that the physical observation and reservation update independently.
+Register and sign in as a Driver. Confirm that the dashboard card displays the configured lot, current counts and observation time. Select **Live Monitoring** to see the public map, source and privacy status. Inspect `/api/occupancy` and `/api/occupancy/geojson` on the local API. Register a vehicle and reserve a space to demonstrate that the physical observation and reservation update independently.
 
 ## Demonstration checklist
 

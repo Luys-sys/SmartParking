@@ -40,7 +40,7 @@ The helper creates a labeled, loopback-only disposable SQL Server container or c
 pwsh -NoProfile -File .\scripts\start-windows-demo.ps1 -Step Web
 ```
 
-Open `http://localhost:5173`. Register a **provider** account, sign in and create one lot with three spaces. Register a separate **driver** account, sign in, add a demo vehicle and reserve a future slot. On a fresh database, the lot and three slots have the IDs referenced by the included calibration. For any prepopulated database, use the actual lot and slot IDs in a copied calibration. [Inventory lookup](INSTALLATION.md#sql-server-and-the-application)
+Open `http://localhost:5173` to see **Smart Parking Live Monitoring**. Choose **Sign in**, then **Register**. Create a **Parking Provider** account, sign in and create one lot with three spaces. Sign out and register a separate **Driver** account. Add a demo vehicle and reserve a future slot. Both dashboards link to **Live Monitoring**. On a fresh database, the lot and three slots have the IDs referenced by the included calibration. For a prepopulated database, use its actual lot and slot IDs in a copied calibration. [Inventory lookup](INSTALLATION.md#sql-server-and-the-application)
 
 Follow the demonstration guide for the order of checks, JSON and GeoJSON commands, outage and recovery, and an optional actual loopback RTSP interruption. [Demonstration walkthrough](DEMONSTRATION.md)
 
