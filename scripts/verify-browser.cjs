@@ -85,6 +85,20 @@ async function provisionLot(provider) {
   return updatedName;
 }
 
+async function verifyProviderDeletion(provider) {
+  const name = `Disposable Browser Lot ${unique}`;
+  await provider.getByLabel("Parking name").fill(name);
+  await provider.getByLabel("Address").fill("University demo");
+  await provider.getByLabel("Total spaces").fill("1");
+  await provider.getByRole("button", { name: "Add Parking Lot" }).click();
+  const article = provider.getByRole("article", { name });
+  await article.waitFor();
+  provider.once("dialog", (dialog) => dialog.accept());
+  await article.getByRole("button", { name: `Delete ${name}` }).click();
+  await provider.getByText("Parking lot deleted successfully.").waitFor();
+  await article.waitFor({ state: "detached" });
+}
+
 async function bookSlot(driver, lotName) {
   await driver.getByLabel("Plate number").fill(`DEMO${unique.toUpperCase()}`);
   await driver.getByLabel("Model").fill("Demo Vehicle");
@@ -118,10 +132,13 @@ async function bookSlot(driver, lotName) {
   assert.equal(body.startTime, start.toISOString());
   assert.equal(body.endTime, end.toISOString());
   await driver.getByText(/Reservation created successfully/).waitFor();
+  const confirmed = driver.getByText("confirmed", { exact: true });
+  await confirmed.waitFor();
+  await confirmed.scrollIntoViewIfNeeded();
   await capture(driver, "driver-reservation");
 }
 
-async function checkPublicMonitoring(page) {
+async function checkPublicMonitoring(page, initialRequestAt) {
   const view = page.getByRole("region", { name: "Live parking availability" });
   await page.getByRole("heading", { name: "Smart Parking Live Monitoring" }).waitFor();
   await view.getByRole("img", { name: "Schematic of monitored parking spaces" }).waitFor();
@@ -139,6 +156,9 @@ async function checkPublicMonitoring(page) {
   const request = page.waitForRequest((item) => apiRequest(item, "GET", "/occupancy"), { timeout: 25_000 });
   const previous = await view.locator("time").getAttribute("datetime");
   assert.equal(Boolean((await request).headers().authorization), false);
+  const elapsed = (performance.now() - initialRequestAt) / 1000;
+  assert.ok(elapsed >= 13.5 && elapsed <= 17.5, `Unexpected browser refresh interval ${elapsed.toFixed(2)} s`);
+  console.log(`Public monitoring repeated its anonymous occupancy request after ${elapsed.toFixed(2)} s`);
   await page.waitForFunction((timestamp) => {
     const published = document.querySelector('[aria-label="Live parking availability"] time');
     return published?.dateTime && published.dateTime !== timestamp;
@@ -157,6 +177,15 @@ async function checkPublicMonitoring(page) {
   await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(await view.locator("polygon").count(), 3);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+
+  const occupancyUrl = (url) => url.href.toLowerCase() === (api + "/occupancy").toLowerCase();
+  await page.route(occupancyUrl, (route) => route.fulfill({ status: 503 }));
+  await page.reload();
+  await view.getByText("The occupancy feed is unavailable.").waitFor();
+  assert.equal(await view.locator("polygon").count(), 0);
+  assert.deepEqual(await view.locator('[aria-label="Physical occupancy counts"] dd').allTextContents(), ["—", "—", "—", "—"]);
+  await page.unroute(occupancyUrl);
+  await view.getByRole("img", { name: "Schematic of monitored parking spaces" }).waitFor({ timeout: 25_000 });
 }
 
 async function checkLiveMap(driver) {
@@ -201,6 +230,7 @@ async function verify() {
     await provider.reload();
     await provider.getByRole("article", { name: lotName }).waitFor();
     await capture(provider, "provider-dashboard");
+    await verifyProviderDeletion(provider);
     await nav(provider, "Live Monitoring").click();
     await provider.getByRole("heading", { name: "Smart Parking Live Monitoring" }).waitFor();
     await nav(provider, "Dashboard").click();
@@ -264,14 +294,15 @@ async function verify() {
     trackRequests(guest, []);
     await guest.goto(frontend);
     await guest.waitForURL(frontend + "/monitoring");
-    await nav(guest, "Sign in").click();
+    await guest.getByRole("link", { name: "Sign in", exact: true }).click();
     await guest.waitForURL(frontend + "/login");
+    const firstPoll = guest.waitForRequest((item) => apiRequest(item, "GET", "/occupancy")).then(() => performance.now());
     await guest.getByRole("link", { name: "Live Monitoring" }).click();
     await guest.waitForURL(frontend + "/monitoring");
-    await checkPublicMonitoring(guest);
+    await checkPublicMonitoring(guest, await firstPoll);
 
     assert.deepEqual(errors, []);
-    console.log("PASS Chromium signup/login, Provider create/edit, Driver vehicle/booking, public monitoring and polling, role navigation, mobile layout, reload, logout, 401 and expiry");
+    console.log("PASS Chromium signup/login, Provider create/edit/delete, Driver vehicle/booking, public monitoring, polling and feed recovery, role navigation, mobile layout, reload, logout, 401 and expiry");
   } finally {
     await browser.close();
   }

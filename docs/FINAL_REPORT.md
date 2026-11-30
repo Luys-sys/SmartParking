@@ -1,5 +1,15 @@
 # Smart Parking S5 final validation report
 
+## Preview and navigation follow-up
+
+The previous port 5173 listener targeted the legacy API at port 5015. An unsigned inventory request returned HTTP 200 there and HTTP 401 on the current API. The React source at `80033ac` embedded monitoring inside the authenticated Driver dashboard. The landing and Provider pages gave users no route to that feature.
+
+The site now opens on `/monitoring`, which is also linked from both dashboards and sign-in. The view reports a geometry-only map, four physical counts, the source and its processing state, the last publication time and the limits of privacy detection. Driver bookings still use the reservation form and appear independently under **My Reservations**.
+
+The preview test uses a separate SQL database, the current ASP.NET API and the real edge worker running the recorded demonstration video. To identify a production preview, build from `smartparking-web` with `VITE_API_BASE_URL=/api` and `VITE_BUILD_REVISION` set to the tested Git revision. Start `npm run preview` with `S5_API_PROXY_TARGET` set to the current API origin. The served HTML carries the revision in `meta[name="smartparking-revision"]`.
+
+To exercise the public route and both account journeys, run `scripts/verify-browser.cjs` with the preview and API URLs and with Chromium and Playwright available. Use a fresh demo database with the demo video calibration for lot 1 and spaces 1–3. Setting `VERIFY_SCREENSHOTS_DIR` captures the actual browser views as the recorded feed cycles. [Feature locations and demo account setup](USER_GUIDE.md)
+
 ## Executive summary
 
 The final feature branch is ready for a university demonstration using the licensed recorded input and the verified Linux/Docker setup. The assembled workflow covers provider setup, driver booking, all three physical states, the 15-second publication cadence, an anonymous index, and transport outage and recovery. The source preserves the existing ASP.NET, SQL Server, React and OpenCV architecture.

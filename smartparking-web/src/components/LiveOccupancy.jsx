@@ -145,6 +145,7 @@ function LiveOccupancy({ parkingLots = [], detailed = false }) {
           timeout: 8000,
           authenticated: false,
         });
+        if (!Array.isArray(data)) throw new Error("Invalid occupancy response");
         if (!controller.signal.aborted) setView({ status: "ready", rows: data });
       } catch {
         if (!controller.signal.aborted) setView({ status: "unavailable", rows: [] });
