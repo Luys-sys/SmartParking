@@ -1,5 +1,7 @@
 # S5 test report
 
+The [final report](FINAL_REPORT.md) supersedes this historical run for the current feature branch.
+
 See the [quality report](QUALITY_REPORT.md) for the current regression suite results and [privacy evaluation](PRIVACY_EVALUATION.md) for the annotated benchmark.
 
 ## MVP checks at e7602af

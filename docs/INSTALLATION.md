@@ -1,6 +1,6 @@
 # Installation and demonstration
 
-[Complete Windows and PowerShell walkthrough](WINDOWS_DEMO.md)
+[Complete Windows and PowerShell walkthrough](WINDOWS_DEMO.md), [Docker deployment](DOCKER_DEPLOYMENT.md), [demonstration](DEMONSTRATION.md)
 
 ## Edge service with Docker
 
@@ -86,10 +86,11 @@ docker exec -i smartparking-sql sh -c \
 
 export ConnectionStrings__DefaultConnection="Server=127.0.0.1,11433;Database=smartparking_management;User ID=sa;Password=${MSSQL_SA_PASSWORD};Encrypt=True;TrustServerCertificate=True"
 export Occupancy__SnapshotPath="$PWD/work/s5/public/occupancy.json"
+export Jwt__SigningKey="$(python3 -c 'import base64,secrets; print(base64.b64encode(secrets.token_bytes(40)).decode())')"
 dotnet run --project SmartParking.API --no-launch-profile --urls http://localhost:5015
 ```
 
-This connection setup is for the local demo. Use an appropriately scoped SQL account and a verified certificate outside development. Set `Occupancy__MaxAgeSeconds` if you change the edge rate. The default is 45 seconds.
+Keep the fresh signing key and database connection string in private process configuration. Restarting with a different key invalidates earlier sessions. This connection setup is for the local demo. Use an appropriately scoped SQL account and a verified certificate outside development. Set `Occupancy__MaxAgeSeconds` if you change the edge rate. The default is 45 seconds.
 
 Start the frontend from a second terminal.
 
@@ -117,10 +118,10 @@ Register and sign in as a driver. Confirm that the live card displays the config
 3. Show the React driver dashboard and GeoJSON geographic points. The supplied video shows traffic and uses illustrative regions. The recorded-source label helps distinguish the demo from a mapped parking deployment.
 4. Stop the edge while leaving the API up. After the observation expiry or API publication deadline, the dashboard shows unknown occupancy. Restart the edge to restore live results.
 
-With FFmpeg installed, create an optional 48-second input that holds three actual frames from the Intel clip for about 16 seconds each. This allows the unmodified 15-second scheduler to publish the model's changing observations. The footage is local input and the dashboard marks its observations as recorded video.
+With FFmpeg installed, create an optional 48-second input that holds three actual frames from the Intel clip for about 16 seconds each. The full cycle also appends a deliberately dark test interval, which exercises invalid-frame unknown. This allows the 15-second scheduler to publish the model's changing observations. The footage is local input and the dashboard marks its observations as recorded video.
 
 ```bash
-./scripts/prepare-defense-video.sh
-PARKING_SOURCE=/assets/defense-demo-v2.mp4 EDGE_UID="$(id -u)" EDGE_GID="$(id -g)" \
+./scripts/prepare-defense-video.sh --demo-cycle
+PARKING_SOURCE=/assets/defense-demo-v3.mp4 EDGE_UID="$(id -u)" EDGE_GID="$(id -g)" \
   docker compose -p smartparking-s5 up -d --force-recreate edge
 ```

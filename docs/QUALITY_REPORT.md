@@ -1,5 +1,7 @@
 # S5 quality and validation report
 
+This report describes the preceding quality pass. See the [final report](FINAL_REPORT.md) for the last validation pass.
+
 The quality phase started at MVP commit `e7602af` on `feature/s5-privacy-parking`. Tests were run on a Linux x64 workspace with Docker, SQL Server 2022, Python 3.12, .NET 8, Node 24 and Chromium.
 
 ## Engineering changes

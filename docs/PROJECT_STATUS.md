@@ -1,5 +1,17 @@
 # S5 project status
 
+## Final completion pass from f3f9be5
+
+| Workstream | Status |
+| --- | --- |
+| Backend and browser | JWT, role and ownership policies, validation, protected lot changes and concurrent reservation allocation implemented. SQL API and Chromium passed. |
+| Face and plate | Selected aspect-preserving SCRFD with 80.67% recall on the 45-image holdout, up from 75.94% under the prior profile. Unchanged plate profile retained 99.44% recall on 180 original annotations. |
+| Scheduling and outputs | Monotonic and literal cron Docker timings passed. Actual recorded holds demonstrate free and occupied, while a deliberate low-signal interval verifies unknown. JSON remains a root array. |
+| Integration | Linux containers, SQL Server, application, expiry and loopback RTSP/reconnect passed. PowerShell 7 on Linux ran launcher Prepare and Api steps. |
+| Delivery | Final reports, traceability, Windows walkthrough and guarded source-only archive workflow prepared. Project is ready for a recorded university demonstration on the validated Linux setup. |
+
+Physical camera, Windows host, target-camera performance and production operations remain separate checks. The historical Git exposure requires action by any affected deployment owner. [Final evidence and limitations](FINAL_REPORT.md)
+
 ## Quality pass after e7602af
 
 | Area | Completed and verified |
@@ -9,7 +21,7 @@
 | Cadence and integration | Confirmed the 15-second worker meets the assignment's scheduler-equivalence clause. Final Docker cadence, RTSP, SQL/API and Chromium regressions passed. |
 | Source, security and Windows | Removed the seed-record export from the source tip, cleared production npm audit findings, reviewed history and documentation, and added the complete PowerShell walkthrough. |
 
-Physical-camera calibration and privacy performance, native Windows execution, and legacy backend authorization remain open. See the [quality report](QUALITY_REPORT.md), [privacy evaluation](PRIVACY_EVALUATION.md) and [Windows guide](WINDOWS_DEMO.md).
+At that stage, physical-camera calibration, native Windows execution and backend authorization still required work. The final pass above records the updated state. See the [quality report](QUALITY_REPORT.md), [privacy evaluation](PRIVACY_EVALUATION.md) and [Windows guide](WINDOWS_DEMO.md).
 
 ## Initial MVP
 
@@ -27,4 +39,4 @@ The supplied SmartParking checkout at `db8bb36` is the baseline for `feature/s5-
 | 8. Testing | Added `edge/tests/` and repeatable verification scripts. Recorded actual results in `docs/TEST_REPORT.md`. | Passed 12 Python tests and the separate integration checks. Physical camera, target geography, deployment accuracy and production configuration remain unverified. |
 | 9. Delivery | Updated README, installation and user instructions, API contract, documentation and defense guide. Added a repeatable recorded-video defense excerpt. | Verified that the excerpt generated free and occupied states at the 15-second publication interval. See [installation](INSTALLATION.md) for setup. |
 
-Next deployment work is a calibrated pilot on an authorized camera, measurement against human ground truth and validation of site-specific privacy controls. The legacy reservation and authorization limitations are tracked in the audit.
+Next deployment work is a calibrated pilot on an authorized camera, measurement against human ground truth and validation of site-specific privacy controls. The historical audit records the legacy findings. The final security review describes their current disposition.

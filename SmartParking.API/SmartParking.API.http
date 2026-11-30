@@ -1,6 +1,13 @@
-@SmartParking.API_HostAddress = http://localhost:5089
+@Host = http://localhost:5015
 
-GET {{SmartParking.API_HostAddress}}/weatherforecast/
+### Anonymous semantic parking observations
+GET {{Host}}/api/occupancy
 Accept: application/json
 
-###
+### Anonymous geographic points
+GET {{Host}}/api/occupancy/geojson
+Accept: application/geo+json
+
+### Protected inventory without a bearer, expect 401
+GET {{Host}}/api/parkinglots
+Accept: application/json

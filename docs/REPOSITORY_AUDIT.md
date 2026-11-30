@@ -1,5 +1,7 @@
 # Repository audit
 
+This is the baseline audit. See the [final security review](SECURITY_REVIEW.md) for the current authorization and reservation changes.
+
 Baseline: commit `db8bb36`. The original export is described here for audit provenance. The current tree uses the schema-only `database/bootstrap.sql`; legacy SQL seed records are absent from the current tree.
 
 | Area | Source evidence and baseline |

@@ -16,3 +16,24 @@ The API recalculates freshness on every read. Expired observations become `unkno
 The edge exports the same v1 [observation fields](../edge/occupancy.schema.json) as a raw JSON array to its output directory. [Semantic model](SEMANTIC_MODEL.md).
 
 Existing application routes are listed in the [repository audit](REPOSITORY_AUDIT.md). The occupancy API reads inventory and never changes a reservation or SQL slot status.
+
+## Accounts, inventory and reservations
+
+The application issues signed bearer tokens on login. Send `Authorization: Bearer <accessToken>` for inventory and account operations. Login and registration are public and rate-limited. The application starts with an operator-supplied fresh Base64 signing key of at least 32 decoded bytes. The default lifetime is 120 minutes. See [installation](INSTALLATION.md).
+
+| Route | Required identity and behavior |
+| --- | --- |
+| `POST /api/auth/register` | Public. Accepts an email, full name, password, optional phone and the driver or provider role. Registration does not create admin accounts. |
+| `POST /api/auth/login` | Public. Valid credentials return `accessToken`, `expiresAt` and the existing user projection. Credential failures use a generic response. Tokens and credential responses are marked no-store. |
+| `GET /api/parkinglots` | Any authenticated account. Lists inventory used by the application. |
+| `GET /api/parkinglots/provider/{providerId}` | Provider with the same ID as the bearer. |
+| `POST /api/parkinglots` | Provider. The server derives ownership from the bearer and creates slots with the lot. |
+| `PUT /api/parkinglots/{id}` | Owning provider only. Changing `totalSpaces` adjusts the actual slot count. History on a slot that would be removed yields 409. |
+| `DELETE /api/parkinglots/{id}` | Owning provider only. Deletion of a lot with reservation or session history yields 409. |
+| `GET /api/vehicles/user/{userId}`, `POST /api/vehicles` | Driver or provider working with their own vehicle assignments. An existing plate cannot be newly claimed by a different account through this API. |
+| `GET /api/reservations/user/{userId}`, `POST /api/reservations` | Driver or provider acting on their own account. Creating a reservation requires ownership of its vehicle assignment. Slot allocation is serialized with lot mutations. |
+| `GET /api/test/users-count` | Admin only. |
+
+An absent or invalid protected-route token yields 401. An unsuitable role or mismatched account ID yields 403. A provider's request to mutate an unavailable or another provider's lot returns 404. The reservation endpoint also returns 404 for an unavailable vehicle assignment, including another account's assignment. Invalid inputs are 400; a credential request body above 8 KiB is 413. The credential endpoints share a fixed window of 30 requests per minute per direct peer IP and return 429 above it.
+
+Request IDs for legacy clients may still be supplied where accepted. A supplied identity that conflicts with the bearer is rejected. Physical occupancy and scheduled reservations retain distinct contracts.

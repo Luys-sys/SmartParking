@@ -4,7 +4,7 @@ SmartParking combines an ASP.NET Core 8 and SQL Server reservation application w
 
 Physical occupancy describes what the camera observed. Reservations continue to use the existing scheduling rules and SQL records.
 
-[Complete Windows demonstration](docs/WINDOWS_DEMO.md)
+[Windows setup](docs/WINDOWS_DEMO.md) · [University demonstration](docs/DEMONSTRATION.md) · [Verified results and limitations](docs/FINAL_REPORT.md)
 
 ## Run the edge demonstration
 
@@ -29,3 +29,5 @@ After the first 15-second interval, open `work/s5/public/parking-map.svg` or ins
 - [Privacy evaluation](docs/PRIVACY_EVALUATION.md), [quality report](docs/QUALITY_REPORT.md) and [security review](docs/SECURITY_REVIEW.md)
 
 The original SmartParking application was developed by [Lusine Mkrtchyan](https://github.com/Luys-sys).
+
+For operational instructions see the [Docker deployment guide](docs/DOCKER_DEPLOYMENT.md) and [literal cron option](docs/CRON.md). For a checked source-only ZIP and GitHub review steps, use the [delivery guide](docs/DELIVERY.md).

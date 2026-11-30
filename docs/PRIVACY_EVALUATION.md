@@ -14,7 +14,7 @@ The MVP result of one covered plate used ground-truth coverage. Under the strict
 
 Each detection is matched in descending score order to at most one remaining ground-truth box at intersection over union ≥ 0.50. Precision is TP/(TP+FP). Recall is TP/(TP+FN). Detections from multiple face views are deduplicated for scoring. The actual redactor retains the coverage of all input views and adds padding and optional fixed masks. The figures measure localization and do not measure whether people can identify objects from an exported image. The application exports no camera images.
 
-## Measured originals
+## Historical benchmark on the original splits
 
 | Target and model | TP | FP | FN | Precision | Recall |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -24,13 +24,13 @@ Each detection is matched in descending score order to at most one remaining gro
 | Faces · original Haar | 61 | 24 | 587 | 71.76% | 9.41% |
 | Faces · OpenCV ResNet-10 multiview candidate | 140 | 11 | 508 | 92.72% | 21.60% |
 | Faces · SCRFD full-frame candidate | 444 | 88 | 204 | 83.46% | 68.52% |
-| Faces · deployed SCRFD multiview | 446 | 90 | 202 | 83.21% | 68.83% |
+| Faces · previous SCRFD multiview | 446 | 90 | 202 | 83.21% | 68.83% |
 
 The deployed plate pass matched 60/60 annotations from Brazil, 60/60 from Europe and 59/60 from the US. Face localization matched 207/354 labels in images with any incorrectly worn mask, 155/189 in the remaining images with an unmasked face, and 84/105 in the remaining masked images. These groups are photo-selection groups. Individual face labels inside a group can differ.
 
-## Measured stress views
+## Historical stress views
 
-| Target and condition | Haar TP / FP / FN | Deployed TP / FP / FN | Deployed precision | Deployed recall |
+| Target and condition | Haar TP / FP / FN | Quality-pass TP / FP / FN | Quality-pass precision | Quality-pass recall |
 | --- | --- | --- | ---: | ---: |
 | Plates · darkened | 8 / 23 / 28 | 36 / 4 / 0 | 90.00% | 100.00% |
 | Plates · partly covered | 3 / 20 / 33 | 36 / 5 / 0 | 87.80% | 100.00% |
