@@ -8,6 +8,8 @@ The site now opens on `/monitoring`, which is also linked from both dashboards a
 
 The preview test uses a separate SQL database, the current ASP.NET API and the real edge worker running the recorded demonstration video. To identify a production preview, build from `smartparking-web` with `VITE_API_BASE_URL=/api` and `VITE_BUILD_REVISION` set to the tested Git revision. Start `npm run preview` with `S5_API_PROXY_TARGET` set to the current API origin. The served HTML carries the revision in `meta[name="smartparking-revision"]`.
 
+Chromium passed Provider signup, sign-in, lot creation, editing and deletion of a disposable lot. It passed Driver signup, vehicle creation, booking and confirmation under **My Reservations**. The public monitor issued its next anonymous request after 15.01 seconds and displayed a new timestamp. Browser captures confirmed a real occupied space and three unknown spaces during the deliberate invalid-frame interval. A simulated HTTP 503 removed occupancy counts and map geometry until the real endpoint recovered. The responsive check passed at 390 pixels. Anonymous inventory requests returned HTTP 401 through the restarted preview.
+
 To exercise the public route and both account journeys, run `scripts/verify-browser.cjs` with the preview and API URLs and with Chromium and Playwright available. Use a fresh demo database with the demo video calibration for lot 1 and spaces 1–3. Setting `VERIFY_SCREENSHOTS_DIR` captures the actual browser views as the recorded feed cycles. [Feature locations and demo account setup](USER_GUIDE.md)
 
 ## Executive summary

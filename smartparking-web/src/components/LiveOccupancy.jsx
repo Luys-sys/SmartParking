@@ -83,9 +83,9 @@ function FeedDetails({ first }) {
   return (
     <Stack spacing={2}>
       <Box>
-        <Stack direction="row" alignItems="center" spacing={1} mb={1}>
+        <Stack direction="row" spacing={1} sx={{ alignItems: "center", mb: 1 }}>
           <SensorsIcon color="primary" fontSize="small" />
-          <Typography component="h2" fontWeight={800}>Feed status</Typography>
+          <Typography component="h2" sx={{ fontWeight: 800 }}>Feed status</Typography>
         </Stack>
         <Box component="dl" sx={{
           m: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto",
@@ -105,15 +105,15 @@ function FeedDetails({ first }) {
               : "—"}
           </Box>
         </Box>
-        <Typography variant="body2" color="text.secondary" mt={1.5}>Refreshes every 15 seconds</Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>Refreshes every 15 seconds</Typography>
       </Box>
       <Divider />
       <Box component="section" aria-labelledby="privacy-protection-title">
-        <Stack direction="row" alignItems="center" spacing={1} mb={0.75}>
+        <Stack direction="row" spacing={1} sx={{ alignItems: "center", mb: 0.75 }}>
           <ShieldOutlinedIcon color="primary" fontSize="small" />
-          <Typography id="privacy-protection-title" component="h2" fontWeight={800}>Privacy protection</Typography>
+          <Typography id="privacy-protection-title" component="h2" sx={{ fontWeight: 800 }}>Privacy protection</Typography>
         </Stack>
-        <Typography variant="body2" fontWeight={700} mb={0.75}>{privacyStatus(first?.processingStatus)}</Typography>
+        <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.75 }}>{privacyStatus(first?.processingStatus)}</Typography>
         <Typography variant="body2" color="text.secondary">
           Face and plate redaction can miss small, rotated, or obscured details. Camera frames stay on the edge.
           This map contains only slot geometry.
@@ -174,8 +174,8 @@ function LiveOccupancy({ parkingLots = [], detailed = false }) {
         }}>
           {Object.entries(states).map(([key, style]) => (
             <Box key={key} sx={{ bgcolor: style.background, color: style.valueColor, borderRadius: 2.5, px: 2.5, py: 1.75 }}>
-              <Typography component="dt" variant="body2" fontWeight={700}>{style.label}</Typography>
-              <Typography component="dd" variant="h4" fontWeight={800} m={0}>
+              <Typography component="dt" variant="body2" sx={{ fontWeight: 700 }}>{style.label}</Typography>
+              <Typography component="dd" variant="h4" sx={{ fontWeight: 800, m: 0 }}>
                 {view.status === "ready" ? counts[key] : "—"}
               </Typography>
             </Box>
@@ -185,14 +185,14 @@ function LiveOccupancy({ parkingLots = [], detailed = false }) {
         <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "minmax(0, 1fr) minmax(300px, 0.55fr)" }, gap: 2.5 }}>
           <Card sx={{ borderRadius: 3 }}>
             <CardContent sx={{ p: { xs: 2, sm: 2.5 } }}>
-              <Stack direction="row" gap={1} alignItems="center" justifyContent="space-between" mb={1.75} flexWrap="wrap">
-                <Typography component="h2" variant="h6" fontWeight={800}>Live availability map</Typography>
+              <Stack direction="row" sx={{ gap: 1, alignItems: "center", justifyContent: "space-between", mb: 1.75, flexWrap: "wrap" }}>
+                <Typography component="h2" variant="h6" sx={{ fontWeight: 800 }}>Live availability map</Typography>
                 {lotName && <Typography variant="body2" color="text.secondary">{lotName}</Typography>}
               </Stack>
               {first
                 ? <ParkingMap rows={view.rows} frameSize={first.frameSize} />
                 : <Typography variant="body2" color="text.secondary">The map appears when mapped spaces are available.</Typography>}
-              <Typography variant="body2" color="text.secondary" mt={1.75}>
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 1.75 }}>
                 Occupied describes a vehicle observed in a space. Reserved describes a booking for a time window.
               </Typography>
             </CardContent>
@@ -210,11 +210,11 @@ function LiveOccupancy({ parkingLots = [], detailed = false }) {
   return (
     <Card component="section" aria-labelledby="live-occupancy-title" sx={{ borderRadius: 4, mb: 4 }}>
       <CardContent>
-        <Typography id="live-occupancy-title" variant="h6" fontWeight={800}>Live parking availability</Typography>
+        <Typography id="live-occupancy-title" variant="h6" sx={{ fontWeight: 800 }}>Live parking availability</Typography>
         <StatusNotice status={view.status} first={first} />
         {first && (
-          <Stack spacing={1.5} mt={1}>
-            <Typography fontWeight={700}>
+          <Stack spacing={1.5} sx={{ mt: 1 }}>
+            <Typography sx={{ fontWeight: 700 }}>
               {lotName}
               {first.sourceMode === "video" && " · Recorded video"}
             </Typography>
@@ -225,7 +225,7 @@ function LiveOccupancy({ parkingLots = [], detailed = false }) {
                 {new Date(first.observedAt).toLocaleString()}
               </time></>}
             </Typography>
-            <Stack direction="row" gap={1} flexWrap="wrap">
+            <Stack direction="row" sx={{ gap: 1, flexWrap: "wrap" }}>
               {Object.entries(states).map(([key, style]) => (
                 <Chip key={key} label={`${style.label} ${counts[key]}`}
                   sx={{ bgcolor: style.background, color: style.valueColor, fontWeight: 700 }} />

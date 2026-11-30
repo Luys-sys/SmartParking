@@ -6,6 +6,8 @@ The existing port 5173 preview pointed at the legacy API on port 5015. That API 
 
 The site now opens on **Smart Parking Live Monitoring**. Both dashboards and the sign-in page link to the public monitor. The monitor displays the schematic, physical occupancy counts, the 15-second refresh interval, source and processing state, publication time, and privacy limits. The original Driver card and both authenticated workflows remain available. The preview can run from a revision-marked production build with a same-origin API proxy. [Browser and demonstration evidence](FINAL_REPORT.md) · [UI walkthrough](USER_GUIDE.md)
 
+Chromium passed both role journeys against a fresh demo database, including Provider lot management and a confirmed Driver booking. Public monitoring refreshed after 15.01 seconds. Browser checks covered real occupied and invalid-frame unknown observations, an unavailable feed and recovery, and a 390-pixel viewport. [Detailed validation](FINAL_REPORT.md#preview-and-navigation-follow-up)
+
 ## Final completion pass from f3f9be5
 
 | Workstream | Status |

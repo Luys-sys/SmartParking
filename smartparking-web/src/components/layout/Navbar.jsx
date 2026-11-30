@@ -26,13 +26,13 @@ function Navbar() {
       flexWrap: "wrap", columnGap: 2, rowGap: 1, px: { xs: 2, md: 4 }, py: 1.5,
       bgcolor: "white", borderBottom: "1px solid #E5E7EB",
     }}>
-      <Stack direction="row" alignItems="center" spacing={1}>
+      <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
         <LocalParkingIcon color="primary" />
-        <Typography variant="h6" fontWeight={800}>SmartParking</Typography>
+        <Typography variant="h6" sx={{ fontWeight: 800 }}>SmartParking</Typography>
       </Stack>
 
-      <Stack component="nav" aria-label="Main navigation" direction="row" gap={0.75}
-        sx={{ order: { xs: 1, sm: 0 }, flexBasis: { xs: "100%", sm: "auto" }, flexGrow: 1 }}>
+      <Stack component="nav" aria-label="Main navigation" direction="row"
+        sx={{ gap: 0.75, order: { xs: 1, sm: 0 }, flexBasis: { xs: "100%", sm: "auto" }, flexGrow: 1 }}>
         {user && <Button component={NavLink} to={sessionHome(user.role)} sx={navigationStyle}>Dashboard</Button>}
         <Button component={NavLink} to="/monitoring" startIcon={<SensorsIcon />} sx={navigationStyle}>
           Live Monitoring
@@ -40,9 +40,9 @@ function Navbar() {
       </Stack>
 
       {user ? (
-        <Stack direction="row" alignItems="center" spacing={1.5}>
+        <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
           <Box sx={{ display: { xs: "none", sm: "block" }, textAlign: "right" }}>
-            <Typography variant="body2" fontWeight={700}>{user.fullName}</Typography>
+            <Typography variant="body2" sx={{ fontWeight: 700 }}>{user.fullName}</Typography>
             <Chip label={user.role} size="small" sx={{ mt: 0.5, textTransform: "capitalize" }} />
           </Box>
           <Avatar sx={{ display: { xs: "none", sm: "flex" }, bgcolor: "primary.main" }}>
