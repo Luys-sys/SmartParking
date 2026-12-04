@@ -1,0 +1,22 @@
+# Recordings for the local demonstration
+
+The launcher fetches just the selected video plus the pinned model assets. It checks SHA-256 before use. Inputs stay in ignored `work/s5/assets`. The calibrated polygons use decoded pixels and the demo's existing lot 1 and slot IDs 1–3. Garage and Campus have no surveyed geographic coordinates. Their 2.5 m by 5 m space dimensions are illustrative.
+
+| Launcher clip | Recording and use | Calibration |
+| --- | --- | --- |
+| `Traffic` | Intel IoT DevKit `car-detection.mp4`. The default edge demonstration uses three still holds from the authorized recording followed by an intentionally dark test interval. The viewer uses the original continuous recording. | `edge/config/demo.json`, 768 × 432. [Intel sources and asset license](MODELS.md) |
+| `Garage` | Intel's 100-second fixed parking-garage sample `smart_parking_720p_30fps.mp4`, 5.08 MB. It shows marked bays and vehicles maneuvering in low light. Intel's Vehicle Entry/Exit Logging instructions download and process this exact sample. Credit Intel and use the recording locally for demonstration. The code license in the model card is separate from the footage. | `edge/config/intel-garage.json`, actual decoded geometry 640 × 480. [Intel sample instructions](https://huggingface.co/Intel/vehicle-entry-exit-logging) · [Pinned download](https://github.com/open-edge-platform/edge-ai-resources/blob/4f002b31fae3af7361b1f43c48c243bd8d513d9b/videos/smart_parking_720p_30fps.mp4) |
+| `Campus` | MEVA `campus-security.mp4`, 36.93 seconds and 14.09 MB. A fixed outdoor camera shows a training-area lot and actor activity. The clip was published by Plantbot from the opening 37 seconds of `2018-03-13.17-10-03.17-15-03.school.G424.r13.avi`. Plantbot resized it to 1280 pixels wide, resampled to 15 fps, encoded H.264 and removed audio. | `edge/config/meva-campus.json`, 1280 × 720, with three illustrative space regions and a fixed mask over the near foreground. [MEVA](https://mevadata.org/) · [Plantbot provenance and modifications](https://github.com/supcon-international/plantbot/blob/9c5405a79f8489b92295211a5525cb48d29c5028/integrations/demo/THIRD_PARTY.md) |
+
+Credit MEVA, Kitware Inc. and IARPA, CC BY 4.0, for Campus. Cite Kellie Corona, Katie Osterdahl, Roderic Collins and Anthony Hoogs, *MEVA: A Large-Scale Multiview, Multimodal Video Dataset for Activity Detection*, WACV 2021. The local viewer further reduces detail and overlays masks, detections and space geometry. [MEVA license](https://mevadata.org/resources/MEVA-data-license.txt) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+
+Use these clips to demonstrate model behavior, including missed or uncertain detections. The Campus regions are illustrative and the scene can show little change in some mapped spaces. Detector output on either clip is not a measurement of accuracy for a target lot. The local viewer shows only a downsampled, processed frame. Faces and plates can still be missed, so keep the viewer on an authorized local display.
+
+## Research sources reviewed
+
+| Source | What it provides and why it was not selected |
+| --- | --- |
+| [AGH Parking Database](https://qoe.agh.edu.pl/parking-database/) | Individual AVI sequences with visible plates, made available to the research community. The publisher requests citation of its page and Leszczuk et al., *Quality assessment for a licence plate recognition task based on a video streamed in limited networking conditions* (2011). The origin was blocked by the workspace's network policy. The catalog was reviewed, but the video was not decoded or calibrated here. |
+| [Dragon Lake Parking](https://sites.google.com/berkeley.edu/dlp-dataset) | Drone video about parking maneuvers. Use the official trial sample first. The full video and annotation bundle is 168 GB and access is by request. Its terms require citation of Shen et al., ITSC 2022, limit use to noncommercial purposes and prohibit redistributing the dataset or modified versions. |
+| [PKLot](https://web.inf.ufpr.br/vri/databases/parking-lot-database/) | 12,417 still images, with slot labels and weather categories. CC BY 4.0 with Almeida et al. (2015) attribution. Useful for occupancy evaluation of frames. |
+| [CNRPark+EXT](https://cnrpark.it/) | Still frames and labeled space patches across nine cameras and varied weather. The site shows a separate demonstration video. Dataset attribution is to Amato et al. and the download is published under ODbL. |

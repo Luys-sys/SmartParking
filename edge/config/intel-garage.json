@@ -1,0 +1,13 @@
+{
+  "cameraId": "intel-garage-demo",
+  "lotId": 1,
+  "frameSize": {"width": 640, "height": 480},
+  "slots": [
+    {"slotId": 1, "polygon": [[186, 184], [271, 177], [256, 257], [133, 258]],
+     "vehicleSpace": {"widthM": 2.5, "lengthM": 5, "type": "standard"}},
+    {"slotId": 2, "polygon": [[273, 176], [369, 171], [398, 244], [261, 257]],
+     "vehicleSpace": {"widthM": 2.5, "lengthM": 5, "type": "standard"}},
+    {"slotId": 3, "polygon": [[373, 171], [442, 168], [501, 230], [402, 243]],
+     "vehicleSpace": {"widthM": 2.5, "lengthM": 5, "type": "standard"}}
+  ]
+}

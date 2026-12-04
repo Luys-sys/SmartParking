@@ -1,5 +1,11 @@
 # Smart Parking S5 final validation report
 
+## Reservation map and recorded demonstrations
+
+The user verified the previous project in Windows. The follow-up adds an authenticated map projection that uses the signed-in account and time window. It does not modify the physical occupancy API or SQL reservation allocation. Chromium verified identity-aware reservation markers and nine combinations of occupancy and booking status.
+
+An internal Compose network carried the recorded RTSP stream from FFmpeg to MediaMTX and the edge. The checked API samples arrived at 15-second intervals and showed unknown during interruption, then fresh occupancy after recovery. Two additional sources, Intel Garage and MEVA Campus, were decoded with independently drawn polygons. The native viewer runs separately and displays only sampled redacted imagery. Its in-memory test covered real plate masks, a real face mask and a blank view on invalid input. Target camera performance and the new steps on a Windows host remain separate validations. [Current validation results](TEST_REPORT.md) · [Source and license details](VIDEO_SOURCES.md)
+
 ## Preview and navigation follow-up
 
 The previous port 5173 listener targeted the legacy API at port 5015. An unsigned inventory request returned HTTP 200 there and HTTP 401 on the current API. The React source at `80033ac` embedded monitoring inside the authenticated Driver dashboard. The landing and Provider pages gave users no route to that feature.

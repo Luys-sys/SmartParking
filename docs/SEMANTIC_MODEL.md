@@ -18,7 +18,7 @@ One camera calibration maps multiple existing physical spaces in a lot. The sema
 | `freshness` | `fresh` before the observation deadline, `stale` after expiry, or `unavailable` when there is no current observation. A fresh processing error still has unknown occupancy. |
 | `processingStatus` | `waiting`, `ok`, `invalid_frame`, `privacy_error`, `inference_error`, `disconnected` or `stale`. |
 | `connectionStatus` | `connecting`, `connected` or `reconnecting`. The API also emits `unknown` when publication expires. |
-| `sourceMode` | `rtsp` for a live source or `video` for a local recording. |
+| `sourceMode` | `rtsp` for a live camera, `rtsp_replay` for the explicitly configured recorded RTSP replay or `video` for a local recording. |
 
 ## Mapping rules
 

@@ -18,7 +18,7 @@ The original assignment excerpt asks for an automated cron worker. The later imp
 | 4 · Investigate ESLint errors and warnings | Original effect diagnostics reproduced before remediation. Current lint passes; Vite retains its build-size warning. |
 | 5 · Architecture and proposed layout | [Architecture and flow](ARCHITECTURE.md) describes capture, private buffers, inference, scheduler, snapshot, API and React. |
 | 5 · Plan, traceability and security design | [Plan](PROJECT_PLAN.md), this matrix, [privacy taxonomy](PRIVACY.md) and [security review](SECURITY_REVIEW.md). |
-| 6 · Live and recorded frame capture | Both modes exercised locally. FFmpeg connection and read deadlines bound an interrupted stream. |
+| 6 · Live and recorded frame capture | File playback and real TCP RTSP replay exercised locally. The replay overlay uses FFmpeg and MediaMTX in a private Compose network. Replay is labeled separately from a physical camera. |
 | 6 · Face localization | SCRFD-500M with aspect-preserving 960-pixel input, bounded tiles and conditional contrast. A 45-image disjoint holdout showed 75.94% → 80.67% recall. Target-camera recall remains open. |
 | 6 · Plate localization | YOLOv9-t full-frame pass selected after comparison with multiview. Evaluated annotated US, EU and Brazil data and original misses. Field recall remains open. |
 | 6 · Blur and redact frame buffer | Padded coarse blur and opaque region cores. Independent pixel buffer assertion, fixed-mask coverage and inference-spy tests. |
@@ -40,10 +40,12 @@ The original assignment excerpt asks for an automated cron worker. The later imp
 | 8 · Public index and safe logs | JSON, GeoJSON and schematic output; fixed status messages. RTSP secret sentinel checked against outputs and logs. |
 | 9 · Docker, dependencies and compose | Pinned base and dependencies, Compose, optional RTSP secret-file mount and environment example. Linux Docker built and executed. |
 | 9 · Health and independent execution | Liveness checks current snapshot publication. Source health is exposed separately. Native Python and Docker both exercised. |
-| 9 · Reproducible installation | [Installation](INSTALLATION.md), [Windows walkthrough](WINDOWS_DEMO.md) and SHA-256 asset installer. Windows host validation remains open. |
+| 9 · Reproducible installation | [Installation](INSTALLATION.md), [Windows walkthrough](WINDOWS_DEMO.md) and SHA-256 asset installer. The user verified the earlier baseline on Windows. The updated replay and viewer passed Linux checks listed in the [test report](TEST_REPORT.md). |
 | 10 · ASP.NET and SQL integration | Read-only endpoints verify existing lot/slot IDs. No new occupancy table or production schema migration. JWT policies apply to business endpoints and preserve anonymous physical observation reads. |
 | 10 · Live React counts, times, connection and map | Browser checks cover the current driver dashboard and provider lot creation. |
-| 10 · Separate reservation and physical occupancy state | SQL/API regression and UI demonstration keep state separate. |
+| 10 · Separate reservation and physical occupancy state | Signed-in time-window selection and separate reservation outlines. Guests receive geometry and physical observations alone. SQL tests cover overlap and ownership. Chromium exercised all nine combinations of the three physical and three booking states. |
+| Demonstration · Additional parking footage | Intel Garage and MEVA Campus were decoded and checked with independently drawn polygons and pinned file hashes. [Video sources](VIDEO_SOURCES.md). |
+| Demonstration · Local vision viewer | The desktop viewer uses the existing pre-inference privacy pipeline, applies additional whole-frame detail reduction and renders boxes and polygons on authorized footage. Failed inputs receive a blank background with Unknown geometry. |
 | 11 · Processing and privacy unit tests | Frame validity, ordering, masked cores, startup failure, coverage safeguards and invalid redactor output. |
 | 11 · Schema, mappings and cadence tests | JSON Schema root array, GeoJSON FeatureCollection, invalid calibration, steady and skipped ticks, and measured gaps in both Docker modes. |
 | 11 · Camera interruption, expiry and recovery | RTSP loopback interruption and restart, edge stop/start through the API. Vendor camera pilot remains open. |

@@ -1,5 +1,9 @@
 # S5 project status
 
+## Functional and classroom demonstration follow-up
+
+The user verified the `1416f96` baseline on Windows, including monitoring, provider setup and driver booking. The follow-up adds signed-in reservation visualization with local-time filters, a public physical-only map, recorded TCP RTSP replay and a local vision viewer. Two additional clips have distinct verified calibrations. Windows upgrade instructions preserve the working database, configuration and downloads. [Current regression evidence](TEST_REPORT.md) · [Windows update and demonstration](WINDOWS_DEMO.md)
+
 ## Public preview follow-up from 80033ac
 
 The existing port 5173 preview pointed at the legacy API on port 5015. That API allowed anonymous parking inventory reads. At `80033ac`, the React application showed S5 inside the signed-in Driver dashboard, and neither the landing page nor the Provider dashboard linked to it.

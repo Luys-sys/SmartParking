@@ -79,6 +79,10 @@ def main():
         calibration = Path(os.environ.get("PARKING_CONFIG", "edge/config/demo.json"))
         camera = load_camera(calibration)
         source, live = source_settings()
+        replay = os.environ.get("PARKING_RTSP_REPLAY", "0")
+        if replay not in ("0", "1") or (replay == "1" and not live):
+            raise ValueError("Replay mode requires an RTSP source")
+        source_mode = "rtsp_replay" if replay == "1" else ("rtsp" if live else "video")
         model = Path(os.environ.get("PARKING_MODEL", "work/s5/assets/yolox-s.onnx"))
         privacy_assets = Path(os.environ.get("PARKING_PRIVACY_ASSETS", str(model.parent)))
         face_override = os.environ.get("PARKING_FACE_CASCADE")
@@ -98,12 +102,12 @@ def main():
     try:
         redactor = Redactor(privacy_assets, face_override, plate_override, camera.privacy_masks)
     except Exception:
-        mark_startup_failure(directory, camera, stale, live, "privacy_error")
+        mark_startup_failure(directory, camera, stale, source_mode, "privacy_error")
         return 1
     try:
         pipeline = Pipeline(camera, redactor, Vehicles(model, score))
     except Exception:
-        mark_startup_failure(directory, camera, stale, live, "inference_error")
+        mark_startup_failure(directory, camera, stale, source_mode, "inference_error")
         return 1
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
@@ -121,7 +125,7 @@ def main():
     def tick():
         nonlocal previous
         connection, observation = processor.current()
-        items = rows(camera, connection, observation, datetime.now(timezone.utc), stale, "rtsp" if live else "video")
+        items = rows(camera, connection, observation, datetime.now(timezone.utc), stale, source_mode)
         try:
             publish(directory, items, camera)
         except OSError:
@@ -149,10 +153,9 @@ def main():
     return 0
 
 
-def mark_startup_failure(directory, camera, stale, live, failure):
+def mark_startup_failure(directory, camera, stale, source_mode, failure):
     LOG.error("Model startup failed: %s", failure)
-    items = rows(camera, "connecting", None, datetime.now(timezone.utc), stale, "rtsp" if live else "video",
-                 failure=failure)
+    items = rows(camera, "connecting", None, datetime.now(timezone.utc), stale, source_mode, failure=failure)
     try:
         publish(directory, items, camera)
     except OSError:

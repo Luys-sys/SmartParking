@@ -1,0 +1,41 @@
+# Apply after compose.yaml and compose.rtsp.yaml. All video traffic stays in this network.
+services:
+  edge:
+    environment:
+      PARKING_RTSP_REPLAY: "1"
+    networks: [replay-private]
+    depends_on: [replay-server]
+
+  replay-server:
+    image: bluenviron/mediamtx@sha256:2001b73159ec146478df64d5fe5a973ae0d978a1648138cbbc6bc6f9c4cc9c82
+    restart: unless-stopped
+    networks: [replay-private]
+    environment:
+      MTX_RTSPTRANSPORTS: tcp
+      MTX_RTMP: "no"
+      MTX_HLS: "no"
+      MTX_WEBRTC: "no"
+      MTX_SRT: "no"
+
+  replay-publisher:
+    image: jrottenberg/ffmpeg@sha256:292a972c60356abd651d9a4f9c808c13e7473f65ad400b7eb99215f4e571931d
+    user: "${EDGE_UID:-1000}:${EDGE_GID:-1000}"
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    networks: [replay-private]
+    depends_on: [replay-server]
+    command: ["-nostdin", "-loglevel", "error", "-re", "-stream_loop", "-1", "-i", "/recording.mp4",
+              "-an", "-vf", "fps=25", "-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency", "-threads", "1",
+              "-g", "12", "-pix_fmt", "yuv420p", "-f", "rtsp", "-rtsp_transport", "tcp", "rtsp://replay-server:8554/recording"]
+    volumes:
+      - type: bind
+        source: "${EDGE_REPLAY_VIDEO:-./work/s5/assets/defense-demo-v3.mp4}"
+        target: /recording.mp4
+        read_only: true
+        bind:
+          create_host_path: false
+
+networks:
+  replay-private:
+    internal: true

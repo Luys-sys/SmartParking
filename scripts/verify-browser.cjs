@@ -12,6 +12,7 @@ const storageKey = "smartparking.session.v1";
 const errors = [];
 const screenshots = process.env.VERIFY_SCREENSHOTS_DIR;
 const demoAccounts = process.env.VERIFY_DEMO_ACCOUNT_FILE;
+const sourceLabel = process.env.VERIFY_SOURCE_LABEL || "Recorded demo video";
 
 async function capture(page, name) {
   if (screenshots) await page.screenshot({ path: join(screenshots, `${name}.png`), animations: "disabled" });
@@ -57,7 +58,7 @@ async function login(page, email, role) {
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Login" }).click();
-  await page.waitForURL(frontend + "/" + role);
+  await page.waitForURL(frontend + "/" + role, { waitUntil: "commit" });
   const heading = role === "provider" ? "Provider Dashboard" : "Driver Dashboard";
   await page.getByRole("heading", { name: heading }).waitFor();
 }
@@ -128,10 +129,13 @@ async function bookSlot(driver, lotName) {
 
   const bookingResponse = await booking;
   assert.ok(bookingResponse.ok(), `Reservation returned ${bookingResponse.status()}`);
+  const { slotId } = await bookingResponse.json();
   const body = bookingResponse.request().postDataJSON();
   assert.equal(body.startTime, start.toISOString());
   assert.equal(body.endTime, end.toISOString());
   await driver.getByText(/Reservation created successfully/).waitFor();
+  await driver.getByRole("list", { name: "Space and reservation status" })
+    .getByText(new RegExp(`^Space ${slotId} · .* · Your reservation$`)).waitFor();
   const confirmed = driver.getByText("confirmed", { exact: true });
   await confirmed.waitFor();
   await confirmed.scrollIntoViewIfNeeded();
@@ -144,11 +148,13 @@ async function checkPublicMonitoring(page, initialRequestAt) {
   await view.getByRole("img", { name: "Schematic of monitored parking spaces" }).waitFor();
   assert.equal(await view.locator("polygon").count(), 3);
   assert.equal(await view.locator("svg image, video, canvas").count(), 0);
+  assert.equal(await view.getByRole("form", { name: "Reservations for selected time" }).count(), 0);
+  assert.equal(await view.getByText("Your reservation", { exact: true }).count(), 0);
   const counts = await view.locator('[aria-label="Physical occupancy counts"] dd').allTextContents();
   const [total, free, occupied, unknown] = counts.map(Number);
   assert.equal(total, 3);
   assert.equal(free + occupied + unknown, total);
-  for (const label of ["Camera connection", "Processing", "Last update", "Refreshes every 15 seconds", "Recorded demo video"]) {
+  for (const label of ["Camera connection", "Processing", "Last update", "Refreshes every 15 seconds", sourceLabel]) {
     await view.getByText(label, { exact: true }).waitFor();
   }
   await view.getByText(/Face and plate redaction can miss/).waitFor();
@@ -213,6 +219,47 @@ async function checkLiveMap(driver) {
   assert.ok(await view.evaluate((element) => element.getBoundingClientRect().width < 390));
 }
 
+async function checkReservationCombinations(driver) {
+  const rows = await (await fetch(api + "/occupancy")).json();
+  const physical = ["Free", "Occupied", "Unknown"];
+  const reservation = ["Unreserved", "Reserved", "Your reservation"];
+  const fills = new Map();
+  const bookingsUrl = (url) => url.href.toLowerCase().startsWith((api + "/Reservations/map/").toLowerCase());
+  const occupancyUrl = (url) => url.href.toLowerCase() === (api + "/occupancy").toLowerCase();
+  let rotation = 0;
+  await driver.route(occupancyUrl, (route) => route.fulfill({ json: rows.map((row, index) => ({
+    ...row, occupancy: physical[index].toLowerCase(),
+  })) }));
+  await driver.route(bookingsUrl, (route) => route.fulfill({ json: rows.flatMap(({ slotId }, index) => {
+    const kind = (index + rotation) % 3;
+    return kind ? [{ slotId, reservedByYou: kind === 2 }] : [];
+  }) }));
+
+  await driver.reload();
+  const statuses = driver.getByRole("list", { name: "Space and reservation status" });
+  for (let phase = 0; phase < 3; phase++) {
+    rotation = phase;
+    if (phase) {
+      await driver.getByLabel("Window start").fill(`2030-06-0${phase}T10:00`);
+      await driver.getByLabel("Window end").fill(`2030-06-0${phase}T12:00`);
+      await driver.getByRole("button", { name: "Show reservations" }).click();
+    }
+    for (const [index, { slotId }] of rows.entries()) {
+      const booking = reservation[(index + phase) % 3];
+      await statuses.getByText(`Space ${slotId} · ${physical[index]} · ${booking}`, { exact: true }).waitFor();
+      const polygon = driver.locator(`g[aria-label^="Space ${slotId}, ${physical[index]}"] polygon`);
+      const fill = await polygon.getAttribute("fill");
+      if (phase === 0) fills.set(slotId, fill);
+      assert.equal(fill, fills.get(slotId));
+      assert.equal(Boolean(await polygon.getAttribute("stroke-dasharray")), booking === "Reserved");
+      assert.equal(await polygon.getAttribute("stroke-width"), booking === "Unreserved" ? "2" : "4");
+    }
+  }
+  await driver.unroute(bookingsUrl);
+  await driver.unroute(occupancyUrl);
+  console.log("PASS nine physical-occupancy and reservation combinations with deterministic browser fixtures");
+}
+
 async function verify() {
   const options = process.env.CHROMIUM_EXECUTABLE ? { executablePath: process.env.CHROMIUM_EXECUTABLE } : {};
   const browser = await chromium.launch(options);
@@ -250,7 +297,7 @@ async function verify() {
     }
 
     await driver.goto(frontend + "/provider");
-    await driver.waitForURL(frontend + "/driver");
+    await driver.waitForURL(frontend + "/driver", { waitUntil: "commit" });
     await nav(driver, "Live Monitoring").click();
     await driver.getByRole("heading", { name: "Smart Parking Live Monitoring" }).waitFor();
     await nav(driver, "Dashboard").click();
@@ -259,6 +306,7 @@ async function verify() {
     await driver.evaluate(() => window.scrollTo(0, 0));
     await capture(driver, "driver-dashboard");
     await checkLiveMap(driver);
+    await checkReservationCombinations(driver);
 
     assert.ok(providerCalls.some((call) => call.path === "/parkinglots" && call.method === "POST" && call.bearer));
     assert.ok(driverCalls.some((call) => call.path === "/vehicles" && call.method === "POST" && call.bearer));
@@ -291,7 +339,8 @@ async function verify() {
     assert.equal(await driver.evaluate((key) => !sessionStorage.getItem(key), storageKey), true);
 
     const guest = await browser.newPage({ viewport });
-    trackRequests(guest, []);
+    const guestCalls = [];
+    trackRequests(guest, guestCalls);
     await guest.goto(frontend);
     await guest.waitForURL(frontend + "/monitoring");
     await guest.getByRole("link", { name: "Sign in", exact: true }).click();
@@ -300,6 +349,7 @@ async function verify() {
     await guest.getByRole("link", { name: "Live Monitoring" }).click();
     await guest.waitForURL(frontend + "/monitoring");
     await checkPublicMonitoring(guest, await firstPoll);
+    assert.equal(guestCalls.some((call) => call.path.startsWith("/reservations/")), false);
 
     assert.deepEqual(errors, []);
     console.log("PASS Chromium signup/login, Provider create/edit/delete, Driver vehicle/booking, public monitoring, polling and feed recovery, role navigation, mobile layout, reload, logout, 401 and expiry");
@@ -309,6 +359,6 @@ async function verify() {
 }
 
 verify().catch((error) => {
-  console.error(String(error.message).replaceAll(password, "[test password]"));
+  console.error(String(error.stack || error.message).replaceAll(password, "[test password]"));
   process.exitCode = 1;
 });

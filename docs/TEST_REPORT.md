@@ -1,8 +1,22 @@
 # S5 test report
 
-The [final report](FINAL_REPORT.md) supersedes this historical run for the current feature branch.
+## Functional and demonstration follow-up
 
-See the [quality report](QUALITY_REPORT.md) for the current regression suite results and [privacy evaluation](PRIVACY_EVALUATION.md) for the annotated benchmark.
+This run used Linux, Docker, SQL Server 2022, Python 3.12, .NET 8 and Chromium. The earlier Windows run was confirmed by the user. The new replay and viewer have not been rerun on a native Windows host.
+
+| Check | Actual result |
+| --- | --- |
+| Build and lint | .NET solution built with zero warnings or errors. ESLint and Vite build passed. Vite retained its existing bundle-size warning. |
+| SQL-backed API | Passed authorization, own/other map flags and exact half-open window boundaries. Guest access returned 401 and the map response contained only slot IDs and own-booking flags. Four concurrent overlapping requests for three spaces yielded three distinct assignments and one rejection. |
+| Chromium | Passed Provider and Driver workflows, a real booking displayed as **Your reservation**, guest isolation, mobile layout, 401 and session expiry. Separate deterministic UI fixtures exercised all nine physical and booking combinations and confirmed polygon fills stayed unchanged. The public page repeated its request after 15.01 seconds. |
+| Real Compose RTSP replay | Inferred an occupied space from received video. Three consecutive public publications were 15.000 seconds apart. Stopping only FFmpeg led to disconnected Unknown. Restart produced a fresh observation. Checked that the raw stream services publish no host ports and that the API exposes no source URL, image data or booking fields. |
+| Edge regression | 23 Python tests passed, including pre-inference redaction, invalid input, occupied/free/unknown classification, schema and safe failure, capture recovery and both schedules. |
+| Local viewer and calibrations | Real frame checks rendered six samples per clip in memory. Traffic showed 4 vehicle boxes and 2 plate masks. Garage showed 8 vehicle boxes, 3 plate masks and all three physical states. Campus showed 66 vehicle boxes, 1 face mask and 6 applications of its fixed mask. These are demo counts, with possible duplicates across frames, rather than accuracy estimates. An invalid input rendered Unknown geometry on a blank background. |
+| Native window and launcher | A private virtual display verified Tk loaded a processed Garage image and showed an OK status. PowerShell 7 on Linux ran `Prepare -Replay` for Garage and Campus. Both calibrated streams published valid observations. Launcher `PauseReplay` and `ResumeReplay` stopped and restarted the Campus publisher. |
+
+`scripts/verify-api.py` exercises a disposable database. `scripts/verify-browser.cjs` supports `VERIFY_SOURCE_LABEL='Recorded RTSP Replay'`. `scripts/verify-replay.py` stops and restarts the publisher for its test project. `scripts/local-vision-demo.py --verify --clip Garage` verifies the viewer's frame processing without opening a window. [Windows replay and viewer commands](WINDOWS_DEMO.md) · [Sample sources and attributions](VIDEO_SOURCES.md)
+
+See the [final report](FINAL_REPORT.md) and [quality report](QUALITY_REPORT.md) for earlier test runs and [privacy evaluation](PRIVACY_EVALUATION.md) for the annotated benchmark.
 
 ## MVP checks at e7602af
 

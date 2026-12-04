@@ -52,7 +52,7 @@
       "freshness": {"enum": ["fresh", "stale", "unavailable"]},
       "processingStatus": {"enum": ["waiting", "ok", "invalid_frame", "privacy_error", "inference_error", "disconnected", "stale"]},
       "connectionStatus": {"enum": ["connecting", "connected", "reconnecting", "unknown"]},
-      "sourceMode": {"enum": ["rtsp", "video"]}
+      "sourceMode": {"enum": ["rtsp", "rtsp_replay", "video"]}
     },
     "allOf": [
       {

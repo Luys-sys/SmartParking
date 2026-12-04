@@ -45,7 +45,7 @@ public sealed record OccupancyObservation
         ProcessingStatus is ("waiting" or "ok" or "invalid_frame" or "privacy_error" or
             "inference_error" or "disconnected" or "stale") &&
         ConnectionStatus is ("connecting" or "connected" or "reconnecting") &&
-        SourceMode is ("rtsp" or "video");
+        SourceMode is ("rtsp" or "rtsp_replay" or "video");
 
     public OccupancyObservation AtTime(DateTimeOffset now, TimeSpan maximumPublicationAge)
     {

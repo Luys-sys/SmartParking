@@ -43,6 +43,7 @@ function DriverDashboard() {
   const [parkingLots, setParkingLots] = useState([]);
   const [vehicles, setVehicles] = useState([]);
   const [reservations, setReservations] = useState([]);
+  const [bookingWindow, setBookingWindow] = useState();
 
   const [vehicleForm, setVehicleForm] = useState(emptyVehicleForm);
   const [reservationForm, setReservationForm] = useState(
@@ -195,6 +196,7 @@ function DriverDashboard() {
       });
 
       closeReservationDialog();
+      setBookingWindow({ start, end, revision: response.data.reservationId });
 
       setSuccessMessage(
         `Reservation created successfully. Your parking slot is ${response.data.slotNumber}.`
@@ -250,7 +252,7 @@ function DriverDashboard() {
         Manage your vehicles and reserve parking.
       </Typography>
 
-      <LiveOccupancy parkingLots={parkingLots} />
+      <LiveOccupancy parkingLots={parkingLots} bookingWindow={bookingWindow} />
 
       {!userId && (
         <Alert severity="error" sx={{ mb: 3 }}>User information was not found. Please log in again.</Alert>

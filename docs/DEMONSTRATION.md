@@ -4,14 +4,14 @@ Use the prepared `defense-demo-v3.mp4` input. The preparation script holds three
 
 ## Walkthrough
 
-1. Start SQL Server, the edge, API and frontend. Show Docker health and open the public **Smart Parking Live Monitoring** landing page. [Windows workflow](WINDOWS_DEMO.md), [Docker workflow](DOCKER_DEPLOYMENT.md)
+1. Start the edge with `Prepare -Replay`, then SQL Server, API and frontend. Show Docker health and open the public **Smart Parking Live Monitoring** landing page. Point out **Recorded RTSP Replay**. None of the replay containers publish video ports to the host. [Windows workflow](WINDOWS_DEMO.md), [Docker workflow](DOCKER_DEPLOYMENT.md)
 2. Choose **Sign in**, then **Register**. Create a Provider account and add a lot with three standard slots. Use an empty database so the slot IDs align with the default calibration. Select **Live Monitoring** in the Provider navigation to show the schematic polygons and counts.
 3. Register and sign in as a separate Driver. Open **Live Monitoring** and show **Total**, **Free**, **Occupied** and **Unknown**, plus the recorded source, connection, processing state, last publication time and privacy limits. The Driver dashboard also shows a compact map.
 4. The first recorded hold produces free spaces. The next two recorded holds drive occupied results in different regions. The deliberately dark interval causes `invalid_frame` and unknown. Let the clip wrap once if you start watching mid-cycle.
 5. Show that timestamps progress about every 15 seconds and inspect the root JSON array and GeoJSON FeatureCollection. The SVG contains only geometry. An occupancy output contains current observations, so compare snapshots while the clip runs.
-6. Add a demo vehicle and reserve a **future** slot. Show the confirmed time window and slot under **My Reservations**, then observe Live Monitoring continue to follow the video. The camera does not assign or cancel bookings.
-7. Stop the edge and keep the API and frontend running. After up to 45 seconds from the last publication, the API renders unknown occupancy and connection with the original publication time. Start the same edge container and show a fresh snapshot. This tests loss of publication through the visible application.
-8. Run the optional loopback test below to demonstrate an actual stream interruption and reconnect instead of waiting on a physical camera.
+6. Add a demo vehicle and reserve a **future** slot. Show the confirmed time window and slot under **My Reservations**. The compact map selects the booked window and outlines **Your reservation** in solid purple. Sign in as another account and select the same times to see a dashed **Reserved** outline. Public visitors see the physical map. The map's fill keeps following the video regardless of reservations.
+7. Run the launcher with `-Step PauseReplay` to stop only FFmpeg. Keep MediaMTX, the edge, API and frontend running. Watch the dashboard show **Reconnecting** and **Unknown** with a new snapshot. Run `-Step ResumeReplay` and watch a fresh observation return. Stopping the edge itself can also be demonstrated, which produces a stale publication after the API deadline.
+8. Switch to `Prepare -Replay -Clip Garage` or `Prepare -Replay -Clip Campus` to show different calibrations. In a private classroom session run `-Step Viewer -Clip Garage` or `-Step Viewer -Clip Campus` to show sampled processed frames, vehicle boxes, masks and physical space states. The viewer uses the selected recording in a native window. Keep it local because faces and plates may be missed. [Sources and attribution](VIDEO_SOURCES.md)
 
 ## Inspect the outputs in PowerShell
 
@@ -20,9 +20,9 @@ Use the prepared `defense-demo-v3.mp4` input. The preparation script holds three
     Format-Table slotId,occupancy,publishedAt,connectionStatus,processingStatus
 Invoke-RestMethod 'http://localhost:5015/api/occupancy/geojson' | ConvertTo-Json -Depth 8
 Start-Process (Resolve-Path .\work\s5\smartparking-s5-win-public\parking-map.svg).Path
-docker compose -p smartparking-s5-win stop edge
-# Repeat the first command after the last snapshot has expired.
-docker compose -p smartparking-s5-win start edge
+pwsh -NoProfile -File .\scripts\start-windows-demo.ps1 -Step PauseReplay
+# Repeat the first command after the next publication.
+pwsh -NoProfile -File .\scripts\start-windows-demo.ps1 -Step ResumeReplay
 ```
 
 ## Repeatable cadence and RTSP verification

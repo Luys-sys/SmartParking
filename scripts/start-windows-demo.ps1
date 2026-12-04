@@ -2,8 +2,15 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('Prepare', 'Api', 'Web')]
+    [ValidateSet('Prepare', 'Api', 'Web', 'PauseReplay', 'ResumeReplay', 'Viewer')]
     [string]$Step,
+
+    [switch]$Replay,
+
+    [ValidateSet('Traffic', 'Garage', 'Campus')]
+    [string]$Clip = 'Traffic',
+
+    [string]$Calibration,
 
     [ValidatePattern('^[a-z0-9][a-z0-9-]{1,39}$')]
     [string]$Project = 'smartparking-s5-win',
@@ -21,6 +28,9 @@ $sqlName = "$Project-sql"
 $publicDirectory = Join-Path $root "work/s5/$Project-public"
 $sqlImage = 'mcr.microsoft.com/mssql/server@sha256:4525e3efac9f3e241cb003bb2ff2a82818b502f37e12049d788b1a9fa7e13b7f'
 $savedEnvironment = @{}
+$composeArgs = @('compose', '--env-file', '.env.example', '-p', $Project)
+$replayArgs = $composeArgs + @('-f', 'compose.yaml', '-f', 'compose.rtsp.yaml', '-f', 'compose.replay.yaml')
+$replaySource = Join-Path $root "work/s5/$Project-replay.private"
 
 function Invoke-Native([string]$Program, [string[]]$CommandArgs) {
     & $Program @CommandArgs
@@ -114,19 +124,22 @@ try {
             if ($dockerOs -ne 'linux') {
                 throw 'Switch Docker Desktop to Linux containers before continuing.'
             }
-            if ($IsWindows) {
-                Invoke-Native 'py' @('-3.12', 'scripts/fetch-edge-assets.py')
-                Invoke-Native 'py' @('-3.12', 'scripts/prepare-defense-video.py', '--demo-cycle')
-            }
-            else {
-                Invoke-Native 'python3' @('scripts/fetch-edge-assets.py')
-                Invoke-Native 'python3' @('scripts/prepare-defense-video.py', '--demo-cycle')
+            $python = if ($IsWindows) { 'py' } else { 'python3' }
+            $pyArgs = if ($IsWindows) { @('-3.12') } else { @() }
+            Invoke-Native $python ($pyArgs + @('scripts/fetch-edge-assets.py', '--clip', $Clip))
+            $profile = Invoke-Native $python ($pyArgs + @('scripts/demo_recordings.py', $Clip)) | ConvertFrom-Json
+            $filename = $profile.filename
+            if ($Clip -eq 'Traffic') {
+                Invoke-Native $python ($pyArgs + @('scripts/prepare-defense-video.py', '--demo-cycle'))
+                $filename = 'defense-demo-v3.mp4'
             }
             New-Item -ItemType Directory -Force $publicDirectory | Out-Null
+            $configPath = if ($Calibration) { (Resolve-Path -LiteralPath $Calibration).Path }
+                else { "./edge/config/$($profile.calibration)" }
             Set-DemoEnvironment 'EDGE_ASSETS_DIR' './work/s5/assets'
-            Set-DemoEnvironment 'EDGE_CONFIG_FILE' './edge/config/demo.json'
+            Set-DemoEnvironment 'EDGE_CONFIG_FILE' $configPath
             Set-DemoEnvironment 'EDGE_PUBLIC_DIR' "./work/s5/$Project-public"
-            Set-DemoEnvironment 'PARKING_SOURCE' '/assets/defense-demo-v3.mp4'
+            Set-DemoEnvironment 'PARKING_SOURCE' "/assets/$filename"
             Set-DemoEnvironment 'PARKING_SOURCE_FILE' ''
             Set-DemoEnvironment 'PARKING_PUBLISH_SECONDS' '15'
             Set-DemoEnvironment 'PARKING_PROCESS_SECONDS' '1'
@@ -134,8 +147,28 @@ try {
             Set-DemoEnvironment 'PARKING_VEHICLE_SCORE' '0.35'
             Set-DemoEnvironment 'PARKING_FACE_CASCADE' ''
             Set-DemoEnvironment 'PARKING_PLATE_CASCADE' ''
-            Invoke-Native 'docker' @('compose', '--env-file', '.env.example', '-p', $Project, 'up', '-d', '--build', 'edge')
+            if ($Replay) {
+                [IO.File]::WriteAllText($replaySource, 'rtsp://replay-server:8554/recording')
+                Set-DemoEnvironment 'EDGE_RTSP_SECRET' $replaySource
+                Set-DemoEnvironment 'EDGE_REPLAY_VIDEO' "./work/s5/assets/$filename"
+                Invoke-Native 'docker' ($replayArgs + @('up', '-d', '--build', 'edge', 'replay-publisher'))
+            }
+            else {
+                if (Test-Path -LiteralPath $replaySource -PathType Leaf) {
+                    Set-DemoEnvironment 'EDGE_RTSP_SECRET' $replaySource
+                    Invoke-Native 'docker' ($replayArgs + @('stop', 'replay-publisher', 'replay-server'))
+                }
+                Invoke-Native 'docker' ($composeArgs + @('up', '-d', '--build', 'edge'))
+            }
             Write-Host "Public output directory $publicDirectory"
+        }
+        { $_ -in 'PauseReplay', 'ResumeReplay' } {
+            if (-not (Test-Path -LiteralPath $replaySource -PathType Leaf)) {
+                throw 'Run Prepare -Replay with the same project before controlling the replay.'
+            }
+            Set-DemoEnvironment 'EDGE_RTSP_SECRET' $replaySource
+            $action = if ($Step -eq 'PauseReplay') { 'stop' } else { 'start' }
+            Invoke-Native 'docker' ($replayArgs + @($action, 'replay-publisher'))
         }
         'Api' {
             if (-not (Test-Path -LiteralPath $publicDirectory -PathType Container)) {
@@ -156,6 +189,17 @@ try {
             Set-DemoEnvironment 'VITE_API_BASE_URL' "http://localhost:$ApiPort/api"
             Write-Host 'Open http://localhost:5173 after Vite starts.'
             Invoke-Native $npm @('run', 'dev', '--', '--host', 'localhost')
+        }
+        'Viewer' {
+            $venv = Join-Path $root 'work/s5/viewer-venv'
+            $pythonPart = if ($IsWindows) { 'Scripts/python.exe' } else { 'bin/python' }
+            $viewerPython = Join-Path $venv $pythonPart
+            if (-not (Test-Path -LiteralPath $viewerPython -PathType Leaf)) {
+                if ($IsWindows) { Invoke-Native 'py' @('-3.12', '-m', 'venv', $venv) }
+                else { Invoke-Native 'python3' @('-m', 'venv', $venv) }
+            }
+            Invoke-Native $viewerPython @('-m', 'pip', 'install', '-r', 'edge/requirements.txt')
+            Invoke-Native $viewerPython @('scripts/local-vision-demo.py', '--clip', $Clip)
         }
     }
 }

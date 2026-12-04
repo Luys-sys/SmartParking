@@ -49,6 +49,36 @@ public sealed class ReservationsController(ApplicationDbContext context) : Contr
         return Ok(reservations);
     }
 
+    [HttpGet("map/{lotId:int:min(1)}")]
+    public async Task<IActionResult> GetMapReservations(int lotId, DateTimeOffset? startTime,
+        DateTimeOffset? endTime, CancellationToken cancellationToken)
+    {
+        if (startTime is null || endTime is null)
+            return BadRequest(new { message = "Select a start and end time." });
+
+        var start = startTime.Value.UtcDateTime;
+        var end = endTime.Value.UtcDateTime;
+        if (start < SqlDateTime.MinValue.Value || end > SqlDateTime.MaxValue.Value ||
+            end <= start || end - start > TimeSpan.FromDays(31))
+        {
+            return BadRequest(new { message = "Select a valid time window of up to 31 days." });
+        }
+
+        var accountId = User.AccountId();
+        var reservations = await (
+            from slot in context.ParkingSlots.AsNoTracking()
+            join reservation in context.Reservations on slot.SlotId equals reservation.SlotId
+            join assignment in context.VehicleAssignments on reservation.AssignmentId equals assignment.AssignmentId
+            where slot.LotId == lotId && reservation.Status != "cancelled" &&
+                start < reservation.EndTime && end > reservation.StartTime
+            group assignment by slot.SlotId into bookings
+            orderby bookings.Key
+            select new { slotId = bookings.Key, reservedByYou = bookings.Any(assignment => assignment.UserId == accountId) }
+        ).ToListAsync(cancellationToken);
+
+        return Ok(reservations);
+    }
+
     [HttpPost]
     public async Task<IActionResult> CreateReservation(CreateReservationRequest request, CancellationToken cancellationToken)
     {

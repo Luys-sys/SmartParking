@@ -10,6 +10,14 @@ class Vehicle:
     confidence: float
 
 
+@dataclass(frozen=True)
+class FrameAnalysis:
+    status: str
+    occupancy: list | None = None
+    redacted: RedactedFrame | None = None
+    vehicles: tuple[Vehicle, ...] = ()
+
+
 class Vehicles:
     """Decode the official YOLOX-S 640-pixel COCO export."""
     input_size = 640
@@ -74,19 +82,23 @@ class Pipeline:
             self.slot_bounds.append((x, y, width, height, contour - np.array((x, y), dtype=np.int32)))
 
     def process(self, frame):
+        analysis = self.analyze(frame)
+        return analysis.status, analysis.occupancy
+
+    def analyze(self, frame):
         if (not isinstance(frame, np.ndarray) or frame.dtype != np.uint8
                 or frame.shape != (self.camera.height, self.camera.width, 3)):
-            return "invalid_frame", None
+            return FrameAnalysis("invalid_frame")
         # A near-uniform image cannot support a useful claim of an empty lot.
         preview = cv2.cvtColor(frame[::8, ::8], cv2.COLOR_BGR2GRAY)
         if preview.std() < 3:
-            return "invalid_frame", None
+            return FrameAnalysis("invalid_frame")
         try:
             private = self.redact(frame)
             if (not isinstance(private, RedactedFrame) or not isinstance(private.pixels, np.ndarray)
                     or private.pixels.dtype != frame.dtype or private.pixels.shape != frame.shape
                     or np.shares_memory(private.pixels, frame)):
-                return "privacy_error", None
+                return FrameAnalysis("privacy_error")
             occluded = None
             if private.regions:
                 occluded = np.zeros(frame.shape[:2], dtype=np.uint8)
@@ -94,18 +106,18 @@ class Pipeline:
                     cv2.fillConvexPoly(occluded, np.asarray(region, dtype=np.int32), 1)
         except Exception:
             # A failed privacy pass must never fall back to the original frame.
-            return "privacy_error", None
+            return FrameAnalysis("privacy_error")
         try:
-            vehicles = self.detect(private.pixels)
+            vehicles = tuple(self.detect(private.pixels))
             results = []
             for index, (polygon, area) in enumerate(zip(self.polygons, self.areas)):
                 state, confidence = classify(polygon, area, vehicles)
                 if state == "free" and occluded is not None and self._mask_coverage(occluded, index) >= 0.35:
                     state = "unknown"
                 results.append((state, confidence))
-            return "ok", results
+            return FrameAnalysis("ok", results, private, vehicles)
         except Exception:
-            return "inference_error", None
+            return FrameAnalysis("inference_error")
 
     def _mask_coverage(self, occluded, index):
         x, y, width, height, contour = self.slot_bounds[index]

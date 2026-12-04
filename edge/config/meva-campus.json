@@ -1,0 +1,16 @@
+{
+  "cameraId": "meva-campus-demo",
+  "lotId": 1,
+  "frameSize": {"width": 1280, "height": 720},
+  "privacyMasks": [
+    [[0, 472], [1279, 444], [1279, 719], [0, 719]]
+  ],
+  "slots": [
+    {"slotId": 1, "polygon": [[713, 321], [801, 316], [827, 386], [693, 392]],
+     "vehicleSpace": {"widthM": 2.5, "lengthM": 5, "type": "standard"}},
+    {"slotId": 2, "polygon": [[943, 319], [1022, 306], [1061, 366], [929, 388]],
+     "vehicleSpace": {"widthM": 2.5, "lengthM": 5, "type": "standard"}},
+    {"slotId": 3, "polygon": [[1135, 305], [1207, 295], [1226, 348], [1136, 365]],
+     "vehicleSpace": {"widthM": 2.5, "lengthM": 5, "type": "standard"}}
+  ]
+}

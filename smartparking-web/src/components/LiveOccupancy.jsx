@@ -1,8 +1,9 @@
-import { Alert, Box, Card, CardContent, Chip, Divider, Stack, Typography } from "@mui/material";
+import { Alert, Box, Button, Card, CardContent, Chip, Divider, Stack, TextField, Typography } from "@mui/material";
 import ShieldOutlinedIcon from "@mui/icons-material/ShieldOutlined";
 import SensorsIcon from "@mui/icons-material/Sensors";
 import { useEffect, useId, useState } from "react";
 import api from "../services/api";
+import { useSession } from "../services/session";
 
 const states = {
   total: { label: "Total", valueColor: "#172b4d", background: "#edf3fb" },
@@ -28,6 +29,12 @@ const processing = {
   stale: "Stale observation",
 };
 
+const sourceLabels = {
+  video: "Recorded demo video",
+  rtsp_replay: "Recorded RTSP Replay",
+  rtsp: "Live camera",
+};
+
 function privacyStatus(status) {
   switch (status) {
     case "ok":
@@ -42,8 +49,17 @@ function privacyStatus(status) {
   }
 }
 
-function ParkingMap({ rows, frameSize }) {
+const overlays = {
+  false: { label: "Reserved", stroke: "#172b4d", dash: "5 3" },
+  true: { label: "Your reservation", stroke: "#401381", dash: undefined },
+};
+
+function ParkingMap({ rows, frameSize, bookings }) {
   const descriptionId = useId();
+  const description = (row) => {
+    const booking = overlays[bookings?.get(row.slotId)];
+    return `Space ${row.slotId}, ${states[row.occupancy].label}${booking ? `, ${booking.label}` : ""}`;
+  };
   return (
     <Box component="svg" role="img" aria-label="Schematic of monitored parking spaces"
       aria-describedby={descriptionId}
@@ -55,18 +71,20 @@ function ParkingMap({ rows, frameSize }) {
         backgroundSize: "16px 16px",
       }}>
       <desc id={descriptionId}>
-        {rows.map((row) => `Space ${row.slotId}: ${states[row.occupancy].label}`).join(". ")}
+        {rows.map(description).join(". ")}
       </desc>
       {rows.map((row) => {
         const style = states[row.occupancy];
+        const booking = overlays[bookings?.get(row.slotId)];
         const center = [0, 1].map((i) =>
           row.pixelPolygon.reduce((sum, point) => sum + point[i], 0) / row.pixelPolygon.length,
         );
         return (
-          <g key={row.slotId} aria-label={`Space ${row.slotId}, ${style.label}`}>
+          <g key={row.slotId} aria-label={description(row)}>
             <polygon points={row.pixelPolygon.map((point) => point.join(",")).join(" ")}
-              fill={style.fill} stroke="#fff" strokeWidth="2" vectorEffect="non-scaling-stroke">
-              <title>{`Space ${row.slotId}: ${style.label}`}</title>
+              fill={style.fill} stroke={booking?.stroke ?? "#fff"} strokeWidth={booking ? 4 : 2}
+              strokeDasharray={booking?.dash} vectorEffect="non-scaling-stroke">
+              <title>{description(row)}</title>
             </polygon>
             <text x={center[0]} y={center[1]} fill="#fff" fontSize="16" fontWeight="700"
               textAnchor="middle" dominantBaseline="central" pointerEvents="none">
@@ -76,6 +94,103 @@ function ParkingMap({ rows, frameSize }) {
         );
       })}
     </Box>
+  );
+}
+
+function localDateTime(value) {
+  const date = new Date(value);
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
+function MonitoredSpaces({ rows, accountId, bookingWindow }) {
+  const { lotId, frameSize } = rows[0];
+  const [window, setWindow] = useState(() => {
+    const now = new Date();
+    return {
+      start: localDateTime(bookingWindow?.start ?? now),
+      end: localDateTime(bookingWindow?.end ?? now.getTime() + 3600000),
+    };
+  });
+  const [draft, setDraft] = useState(window);
+  const [result, setResult] = useState(null);
+  const start = new Date(draft.start);
+  const end = new Date(draft.end);
+  const valid = end > start && end - start <= 31 * 86400000;
+  const bookings = result?.window === window ? result.bookings : undefined;
+
+  useEffect(() => {
+    if (!accountId) return;
+    const controller = new AbortController();
+    const query = new URLSearchParams({
+      startTime: new Date(window.start).toISOString(), endTime: new Date(window.end).toISOString(),
+    });
+    async function refresh() {
+      try {
+        const { data } = await api.get(`/Reservations/map/${lotId}?${query}`, {
+          signal: controller.signal, timeout: 8000,
+        });
+        const bookings = new Map(data.map(({ slotId, reservedByYou }) => [slotId, reservedByYou]));
+        if (!controller.signal.aborted) setResult({ window, bookings });
+      } catch {
+        if (!controller.signal.aborted) setResult({ window, bookings: null });
+      }
+    }
+    refresh();
+    const timer = setInterval(refresh, 15000);
+    return () => {
+      clearInterval(timer);
+      controller.abort();
+    };
+  }, [accountId, lotId, window]);
+
+  return (
+    <Stack spacing={1.5}>
+      {accountId && (
+        <Box component="form" aria-label="Reservations for selected time" onSubmit={(event) => {
+          event.preventDefault();
+          if (valid) setWindow(draft);
+        }}>
+          <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
+            <TextField size="small" type="datetime-local" label="Window start" value={draft.start} required
+              slotProps={{ inputLabel: { shrink: true } }}
+              onChange={(event) => setDraft({ ...draft, start: event.target.value })} />
+            <TextField size="small" type="datetime-local" label="Window end" value={draft.end} required
+              slotProps={{ inputLabel: { shrink: true } }}
+              onChange={(event) => setDraft({ ...draft, end: event.target.value })} />
+            <Button type="submit" variant="outlined" disabled={!valid}>Show reservations</Button>
+          </Stack>
+          <Typography variant="body2" color="text.secondary" role="status" sx={{ mt: 0.75 }}>
+            {valid ? `Showing bookings from ${new Date(window.start).toLocaleString()} to ${new Date(window.end).toLocaleString()} (local time).`
+              : "Select an end after the start, within 31 days."}
+            {bookings === undefined && " Checking bookings…"}
+            {bookings === null && " Booking information is unavailable."}
+          </Typography>
+        </Box>
+      )}
+      <ParkingMap rows={rows} frameSize={frameSize} bookings={bookings} />
+      <Stack component="ul" aria-label="Map legend" direction="row" sx={{ listStyle: "none", flexWrap: "wrap", gap: 1.5 }}>
+        {Object.values(states).filter((state) => state.fill).map(({ label, fill }) => (
+          <Stack component="li" key={label} direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
+            <Box aria-hidden="true" sx={{ width: 16, height: 12, bgcolor: fill, borderRadius: 0.25 }} />
+            <Typography variant="caption">{label}</Typography>
+          </Stack>
+        ))}
+        {accountId && Object.values(overlays).map(({ label, stroke, dash }) => (
+          <Stack component="li" key={label} direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
+            <Box aria-hidden="true" sx={{ width: 16, height: 12, border: `2px ${dash ? "dashed" : "solid"} ${stroke}` }} />
+            <Typography variant="caption">{label}</Typography>
+          </Stack>
+        ))}
+      </Stack>
+      {accountId && bookings && (
+        <Stack component="ul" aria-label="Space and reservation status" direction="row" sx={{ listStyle: "none", flexWrap: "wrap", gap: 1 }}>
+          {rows.map(({ slotId, occupancy }) => (
+            <Chip component="li" key={slotId} size="small" variant="outlined"
+              label={`Space ${slotId} · ${states[occupancy].label} · ${overlays[bookings.get(slotId)]?.label ?? "Unreserved"}`} />
+          ))}
+        </Stack>
+      )}
+    </Stack>
   );
 }
 
@@ -93,7 +208,7 @@ function FeedDetails({ first }) {
           "& dt": { color: "text.secondary" },
         }}>
           <Box component="dt">Source</Box>
-          <Box component="dd">{first?.sourceMode === "video" ? "Recorded demo video" : first ? "Live camera" : "Unavailable"}</Box>
+          <Box component="dd">{sourceLabels[first?.sourceMode] ?? "Unavailable"}</Box>
           <Box component="dt">Camera connection</Box>
           <Box component="dd">{connections[first?.connectionStatus] ?? "Unavailable"}</Box>
           <Box component="dt">Processing</Box>
@@ -133,8 +248,10 @@ function StatusNotice({ status, first }) {
   return null;
 }
 
-function LiveOccupancy({ parkingLots = [], detailed = false }) {
+function LiveOccupancy({ parkingLots = [], detailed = false, bookingWindow }) {
   const [view, setView] = useState({ status: "loading", rows: [] });
+  const user = useSession()?.user;
+  const accountId = ["driver", "provider"].includes(user?.role) ? user.userId : undefined;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -161,6 +278,10 @@ function LiveOccupancy({ parkingLots = [], detailed = false }) {
   }, []);
 
   const first = view.rows[0];
+  const map = first && (
+    <MonitoredSpaces key={`${first.lotId}-${accountId}-${bookingWindow?.revision}`}
+      rows={view.rows} accountId={accountId} bookingWindow={bookingWindow} />
+  );
   const parkingLot = parkingLots.find((lot) => lot.lotId === first?.lotId);
   const lotName = first ? (parkingLot?.lotName || `Parking lot ${first.lotId}`) : undefined;
   const counts = { total: view.rows.length, free: 0, occupied: 0, unknown: 0 };
@@ -189,9 +310,7 @@ function LiveOccupancy({ parkingLots = [], detailed = false }) {
                 <Typography component="h2" variant="h6" sx={{ fontWeight: 800 }}>Live availability map</Typography>
                 {lotName && <Typography variant="body2" color="text.secondary">{lotName}</Typography>}
               </Stack>
-              {first
-                ? <ParkingMap rows={view.rows} frameSize={first.frameSize} />
-                : <Typography variant="body2" color="text.secondary">The map appears when mapped spaces are available.</Typography>}
+              {map ?? <Typography variant="body2" color="text.secondary">The map appears when mapped spaces are available.</Typography>}
               <Typography variant="body2" color="text.secondary" sx={{ mt: 1.75 }}>
                 Occupied describes a vehicle observed in a space. Reserved describes a booking for a time window.
               </Typography>
@@ -216,10 +335,10 @@ function LiveOccupancy({ parkingLots = [], detailed = false }) {
           <Stack spacing={1.5} sx={{ mt: 1 }}>
             <Typography sx={{ fontWeight: 700 }}>
               {lotName}
-              {first.sourceMode === "video" && " · Recorded video"}
+              {sourceLabels[first.sourceMode] && ` · ${sourceLabels[first.sourceMode]}`}
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              {first.sourceMode === "video" ? "Video source" : "Camera"} {(connections[first.connectionStatus] ?? "Unknown").toLowerCase()}
+              {first.sourceMode === "rtsp" ? "Camera" : "Video source"} {(connections[first.connectionStatus] ?? "Unknown").toLowerCase()}
               {" · Updated "}<time dateTime={first.publishedAt}>{new Date(first.publishedAt).toLocaleString()}</time>
               {first.observedAt && <>{" · Observed "}<time dateTime={first.observedAt}>
                 {new Date(first.observedAt).toLocaleString()}
@@ -231,7 +350,7 @@ function LiveOccupancy({ parkingLots = [], detailed = false }) {
                   sx={{ bgcolor: style.background, color: style.valueColor, fontWeight: 700 }} />
               ))}
             </Stack>
-            <ParkingMap rows={view.rows} frameSize={first.frameSize} />
+            {map}
             <Typography variant="body2" color="text.secondary">
               Camera-observed occupancy and reservations are tracked separately.
             </Typography>

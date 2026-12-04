@@ -11,6 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.error import HTTPError
+from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 
@@ -135,7 +136,7 @@ def verify(base, snapshot):
     request(own_vehicles, 403, token=tokens["driver2"])
     assert request(f"/vehicles/user/{users['driver2']}", token=tokens["driver2"])[0] == []
 
-    start = datetime.now(timezone.utc) + timedelta(days=1)
+    start = datetime.now(timezone.utc).replace(microsecond=0) + timedelta(days=1)
     reservation = {"assignmentId": assignment, "lotId": lot_id,
                    "startTime": start.isoformat(), "endTime": (start + timedelta(hours=1)).isoformat()}
     own_reservations = f"/reservations/user/{users['driver']}"
@@ -158,6 +159,26 @@ def verify(base, snapshot):
                if row["lotId"] == lot_id)
     request(f"/parkinglots/{lot_id}", 409, method="DELETE", token=tokens["provider"])
     print("PASS self-only vehicles/reservations, foreign plate denial, concurrent reservation capacity and history protection")
+
+    def reservation_map(first, last):
+        params = urlencode({"startTime": first.isoformat(), "endTime": last.isoformat()})
+        return f"/reservations/map/{lot_id}?{params}"
+
+    map_url = reservation_map(start, start + timedelta(hours=1))
+    request(map_url, 401)
+    own_map, headers = request(map_url, token=tokens["driver"])
+    assert own_map == [{"slotId": slot_id, "reservedByYou": True} for slot_id in reserved]
+    assert "no-store" in headers["Cache-Control"]
+    for name in ("driver2", "provider"):
+        other_map, _ = request(map_url, token=tokens[name])
+        assert other_map == [{"slotId": slot_id, "reservedByYou": False} for slot_id in reserved]
+    for first, last in ((start - timedelta(hours=1), start),
+                        (start + timedelta(hours=1), start + timedelta(hours=2))):
+        assert request(reservation_map(first, last), token=tokens["driver"])[0] == []
+    request(reservation_map(start, start), 400, token=tokens["driver"])
+    request(reservation_map(start, start + timedelta(days=32)), 400, token=tokens["driver"])
+    request(f"/reservations/map/{lot_id}", 400, token=tokens["driver"])
+    print("PASS authenticated reservation map, private fields excluded, ownership marker and exact window boundaries")
 
     config = json.loads((Path(__file__).resolve().parents[1] / "edge/config/demo.json").read_text())
 

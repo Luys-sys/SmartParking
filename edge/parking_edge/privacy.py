@@ -18,6 +18,8 @@ class Detection:
 class RedactedFrame:
     pixels: np.ndarray
     regions: tuple = ()
+    face_masks: int = 0
+    plate_masks: int = 0
 
 
 def bounded(box, width, height):
@@ -196,14 +198,16 @@ class Redactor:
     def __call__(self, frame):
         height, width = frame.shape[:2]
         # Keep every face view's coverage. Deduplication is only used for detection metrics.
-        hits = [*self.face(frame), *self.plate(frame)]
+        hits = [("face", hit) for hit in self.face(frame)] + [("plate", hit) for hit in self.plate(frame)]
         private = frame.copy()
         cores = []
         regions = list(self.masks)
-        for hit in hits:
+        masks_applied = {"face": 0, "plate": 0}
+        for kind, hit in hits:
             box = bounded(hit.box, width, height)
             if box is None:
                 continue
+            masks_applied[kind] += 1
             x0, y0, x1, y1 = box
             pad = max(3, round(max(x1 - x0, y1 - y0) * 0.25))
             x0, y0, x1, y1 = int(x0), int(y0), int(np.ceil(x1)), int(np.ceil(y1))
@@ -221,4 +225,4 @@ class Redactor:
             private[y0:y1, x0:x1] = 114
         for polygon in self.masks:
             cv2.fillConvexPoly(private, np.asarray(polygon, dtype=np.int32), (114, 114, 114))
-        return RedactedFrame(private, tuple(regions))
+        return RedactedFrame(private, tuple(regions), masks_applied["face"], masks_applied["plate"])

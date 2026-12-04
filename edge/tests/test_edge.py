@@ -58,6 +58,7 @@ class PrivacyAndInferenceTests(unittest.TestCase):
         for invalid in (None, np.zeros((2, 2, 3)), np.zeros_like(textured_frame())):
             self.assertEqual(pipeline.process(invalid), ("invalid_frame", None))
         self.assertEqual(pipeline.process(textured_frame()), ("privacy_error", None))
+        self.assertIsNone(pipeline.analyze(textured_frame()).redacted)
 
     def test_redactor_returning_invalid_or_shared_buffer_is_fail_closed(self):
         frame = textured_frame()
@@ -70,8 +71,9 @@ class PrivacyAndInferenceTests(unittest.TestCase):
     def test_inference_error_fails_closed(self):
         def detect(_):
             raise ValueError("invalid output")
-        self.assertEqual(Pipeline(CAMERA, lambda frame: RedactedFrame(frame.copy()), detect).process(textured_frame()),
-                         ("inference_error", None))
+        pipeline = Pipeline(CAMERA, lambda frame: RedactedFrame(frame.copy()), detect)
+        self.assertEqual(pipeline.process(textured_frame()), ("inference_error", None))
+        self.assertIsNone(pipeline.analyze(textured_frame()).redacted)
 
     def test_occupied_borderline_and_free(self):
         pipeline = Pipeline(CAMERA, lambda frame: RedactedFrame(frame.copy()), lambda _: [
