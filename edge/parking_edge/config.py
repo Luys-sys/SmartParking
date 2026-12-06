@@ -17,6 +17,7 @@ class Slot:
     length_m: float
     kind: str
     location: tuple | None
+    location_kind: str | None = None
 
 
 @dataclass(frozen=True)
@@ -74,7 +75,10 @@ def _polygon(vertices, width, height):
 
 
 def load_camera(path):
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    return parse_camera(json.loads(Path(path).read_text(encoding="utf-8")))
+
+
+def parse_camera(data):
     _keys(data, ("cameraId", "lotId", "frameSize", "slots"), ("privacyMasks",))
     camera_id = data["cameraId"]
     if not isinstance(camera_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,48}", camera_id):
@@ -99,12 +103,16 @@ def load_camera(path):
         if space["type"] not in ("standard", "disabled", "electric", "vip"):
             raise ValueError("Invalid vehicle space type")
         location = None
+        location_kind = None
         if "location" in item:
             point = item["location"]
-            _keys(point, ("longitude", "latitude"))
+            _keys(point, ("longitude", "latitude"), ("kind",))
+            location_kind = point.get("kind")
+            if "kind" in point and location_kind not in ("illustrative", "surveyed"):
+                raise ValueError("Invalid geographic coordinate kind")
             location = (_number(point["longitude"], -180, 180), _number(point["latitude"], -90, 90))
         slots.append(Slot(slot_id, polygon, _number(space["widthM"], 0.1, 30),
-                          _number(space["lengthM"], 0.1, 40), space["type"], location))
+                          _number(space["lengthM"], 0.1, 40), space["type"], location, location_kind))
     masks = data.get("privacyMasks", [])
     if not isinstance(masks, list) or len(masks) > 64:
         raise ValueError("Invalid privacy mask count")

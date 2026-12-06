@@ -4,7 +4,7 @@ SmartParking combines an ASP.NET Core 8 and SQL Server reservation application w
 
 Color on the map shows physical occupancy. Signed-in Drivers and Providers can select a time window to see reservation outlines and identify their own bookings. The public map contains physical occupancy only.
 
-The Windows launcher runs recorded video directly or through an isolated FFmpeg and MediaMTX RTSP replay. A separate local viewer shows sampled redacted frames, vehicle boxes and parking polygons. No viewer frames are served to the dashboard. [Recordings, calibrations and attribution](docs/VIDEO_SOURCES.md)
+The Windows launcher runs recorded video through an isolated FFmpeg and MediaMTX RTSP replay with optional literal Supercronic scheduling. The local viewer renders the edge's actual publication, correlating its frame ID with the dashboard. The native calibrator maps polygons to existing SQL spaces. Providers can manage individual spaces and Drivers can book a named space. [Recordings, calibrations and attribution](docs/VIDEO_SOURCES.md)
 
 [Windows setup](docs/WINDOWS_DEMO.md) · [University demonstration](docs/DEMONSTRATION.md) · [Verified results and limitations](docs/FINAL_REPORT.md)
 

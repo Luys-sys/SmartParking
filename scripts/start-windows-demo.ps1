@@ -2,15 +2,18 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('Prepare', 'Api', 'Web', 'PauseReplay', 'ResumeReplay', 'Viewer')]
+    [ValidateSet('Prepare', 'Api', 'Web', 'PauseReplay', 'ResumeReplay', 'Viewer', 'Calibrate')]
     [string]$Step,
 
     [switch]$Replay,
+    [switch]$Cron,
+    [switch]$LocalViewer,
 
     [ValidateSet('Traffic', 'Garage', 'Campus')]
     [string]$Clip = 'Traffic',
 
     [string]$Calibration,
+    [string]$Recording,
 
     [ValidatePattern('^[a-z0-9][a-z0-9-]{1,39}$')]
     [string]$Project = 'smartparking-s5-win',
@@ -120,16 +123,19 @@ Push-Location $root
 try {
     switch ($Step) {
         'Prepare' {
+            if ($Recording -and (-not $Calibration -or -not $Replay)) {
+                throw 'A custom recording requires -Calibration and -Replay.'
+            }
             $dockerOs = Invoke-Native 'docker' @('info', '--format', '{{.OSType}}')
             if ($dockerOs -ne 'linux') {
                 throw 'Switch Docker Desktop to Linux containers before continuing.'
             }
             $python = if ($IsWindows) { 'py' } else { 'python3' }
-            $pyArgs = if ($IsWindows) { @('-3.12') } else { @() }
+            $pyArgs = @(if ($IsWindows) { '-3.12' })
             Invoke-Native $python ($pyArgs + @('scripts/fetch-edge-assets.py', '--clip', $Clip))
             $profile = Invoke-Native $python ($pyArgs + @('scripts/demo_recordings.py', $Clip)) | ConvertFrom-Json
             $filename = $profile.filename
-            if ($Clip -eq 'Traffic') {
+            if ($Clip -eq 'Traffic' -and -not $Calibration) {
                 Invoke-Native $python ($pyArgs + @('scripts/prepare-defense-video.py', '--demo-cycle'))
                 $filename = 'defense-demo-v3.mp4'
             }
@@ -147,18 +153,24 @@ try {
             Set-DemoEnvironment 'PARKING_VEHICLE_SCORE' '0.35'
             Set-DemoEnvironment 'PARKING_FACE_CASCADE' ''
             Set-DemoEnvironment 'PARKING_PLATE_CASCADE' ''
+            if ($LocalViewer -and -not $Replay) { throw 'LocalViewer requires recorded RTSP replay.' }
+            $edgeOptions = @(if ($Cron) { '-f'; 'compose.cron.yaml' }
+                if ($LocalViewer) { '-f'; 'compose.viewer.yaml' })
             if ($Replay) {
                 [IO.File]::WriteAllText($replaySource, 'rtsp://replay-server:8554/recording')
                 Set-DemoEnvironment 'EDGE_RTSP_SECRET' $replaySource
-                Set-DemoEnvironment 'EDGE_REPLAY_VIDEO' "./work/s5/assets/$filename"
-                Invoke-Native 'docker' ($replayArgs + @('up', '-d', '--build', 'edge', 'replay-publisher'))
+                $replayVideo = if ($Recording) { (Resolve-Path -LiteralPath $Recording).Path }
+                    else { "./work/s5/assets/$filename" }
+                Set-DemoEnvironment 'EDGE_REPLAY_VIDEO' $replayVideo
+                Invoke-Native 'docker' ($replayArgs + $edgeOptions + @('up', '-d', '--build', 'edge', 'replay-publisher'))
             }
             else {
                 if (Test-Path -LiteralPath $replaySource -PathType Leaf) {
                     Set-DemoEnvironment 'EDGE_RTSP_SECRET' $replaySource
                     Invoke-Native 'docker' ($replayArgs + @('stop', 'replay-publisher', 'replay-server'))
                 }
-                Invoke-Native 'docker' ($composeArgs + @('up', '-d', '--build', 'edge'))
+                $fileArgs = @(if ($Cron) { '-f'; 'compose.yaml'; $edgeOptions })
+                Invoke-Native 'docker' ($composeArgs + $fileArgs + @('up', '-d', '--build', 'edge'))
             }
             Write-Host "Public output directory $publicDirectory"
         }
@@ -191,6 +203,11 @@ try {
             Invoke-Native $npm @('run', 'dev', '--', '--host', 'localhost')
         }
         'Viewer' {
+            $python = if ($IsWindows) { 'py' } else { 'python3' }
+            $pyArgs = @(if ($IsWindows) { '-3.12' })
+            Invoke-Native $python ($pyArgs + @('scripts/local-vision-demo.py', '--project', $Project))
+        }
+        'Calibrate' {
             $venv = Join-Path $root 'work/s5/viewer-venv'
             $pythonPart = if ($IsWindows) { 'Scripts/python.exe' } else { 'bin/python' }
             $viewerPython = Join-Path $venv $pythonPart
@@ -199,7 +216,7 @@ try {
                 else { Invoke-Native 'python3' @('-m', 'venv', $venv) }
             }
             Invoke-Native $viewerPython @('-m', 'pip', 'install', '-r', 'edge/requirements.txt')
-            Invoke-Native $viewerPython @('scripts/local-vision-demo.py', '--clip', $Clip)
+            Invoke-Native $viewerPython @('scripts/calibrate-parking.py', '--api-port', "$ApiPort")
         }
     }
 }

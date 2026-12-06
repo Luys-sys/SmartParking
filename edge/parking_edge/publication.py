@@ -22,7 +22,7 @@ def prepare_directory(directory, private_paths):
 
 def rows(camera, connection, observation, now, stale_seconds, source_mode, failure=None):
     if observation is not None:
-        observed_at, processing, result = observation
+        observed_at, processing, result = observation[:3]
         expires = observed_at + timedelta(seconds=stale_seconds)
         freshness = "stale" if now >= expires else "fresh"
         if freshness == "stale":
@@ -41,7 +41,8 @@ def rows(camera, connection, observation, now, stale_seconds, source_mode, failu
             "pixelPolygon": slot.polygon,
             "frameSize": {"width": camera.width, "height": camera.height},
             "vehicleSpace": {"widthM": slot.width_m, "lengthM": slot.length_m, "type": slot.kind},
-            "location": ({"longitude": slot.location[0], "latitude": slot.location[1]}
+            "location": ({"longitude": slot.location[0], "latitude": slot.location[1],
+                          **({"kind": slot.location_kind} if slot.location_kind else {})}
                          if slot.location else None),
             "occupancy": result[index][0] if result is not None else "unknown",
             "confidence": result[index][1] if result is not None else None,
@@ -52,6 +53,7 @@ def rows(camera, connection, observation, now, stale_seconds, source_mode, failu
             "processingStatus": processing,
             "connectionStatus": connection,
             "sourceMode": source_mode,
+            **({"frameId": observation[3]} if observation and len(observation) > 3 else {}),
         }
         for index, slot in enumerate(camera.slots)
     ]
@@ -69,7 +71,9 @@ def geojson(items):
                     "type": "Point",
                     "coordinates": [row["location"]["longitude"], row["location"]["latitude"]],
                 },
-                "properties": {key: row[key] for key in fields},
+                "properties": {**{key: row[key] for key in fields},
+                               "coordinateKind": row["location"].get("kind", "unspecified"),
+                               **({"frameId": row["frameId"]} if "frameId" in row else {})},
             }
             for row in items if row["location"] is not None
         ],
@@ -98,7 +102,7 @@ def schematic(items, width, height):
     )
 
 
-def atomic_write(path, content):
+def atomic_write(path, content, permissions=0o644):
     temp = None
     try:
         with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
@@ -106,7 +110,7 @@ def atomic_write(path, content):
             temp = Path(file.name)
             file.write(content)
         if os.name != "nt":
-            temp.chmod(0o644)
+            temp.chmod(permissions)
         temp.replace(path)
     finally:
         if temp is not None:

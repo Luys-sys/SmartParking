@@ -54,11 +54,12 @@ const overlays = {
   true: { label: "Your reservation", stroke: "#401381", dash: undefined },
 };
 
-function ParkingMap({ rows, frameSize, bookings }) {
+function ParkingMap({ rows, frameSize, bookings, names }) {
   const descriptionId = useId();
   const description = (row) => {
     const booking = overlays[bookings?.get(row.slotId)];
-    return `Space ${row.slotId}, ${states[row.occupancy].label}${booking ? `, ${booking.label}` : ""}`;
+    const name = names.get(row.slotId);
+    return `Space ${row.slotId}, ${states[row.occupancy].label}${booking ? `, ${booking.label}` : ""}${name ? `, ${name}` : ""}`;
   };
   return (
     <Box component="svg" role="img" aria-label="Schematic of monitored parking spaces"
@@ -86,9 +87,9 @@ function ParkingMap({ rows, frameSize, bookings }) {
               strokeDasharray={booking?.dash} vectorEffect="non-scaling-stroke">
               <title>{description(row)}</title>
             </polygon>
-            <text x={center[0]} y={center[1]} fill="#fff" fontSize="16" fontWeight="700"
+            <text x={center[0]} y={center[1]} fill="#fff" fontSize={(names.get(row.slotId)?.length ?? 0) > 6 ? 12 : 16} fontWeight="700"
               textAnchor="middle" dominantBaseline="central" pointerEvents="none">
-              {row.slotId}
+              {names.get(row.slotId) ?? row.slotId}
             </text>
           </g>
         );
@@ -113,10 +114,29 @@ function MonitoredSpaces({ rows, accountId, bookingWindow }) {
   });
   const [draft, setDraft] = useState(window);
   const [result, setResult] = useState(null);
+  const [names, setNames] = useState(() => new Map());
   const start = new Date(draft.start);
   const end = new Date(draft.end);
   const valid = end > start && end - start <= 31 * 86400000;
   const bookings = result?.window === window ? result.bookings : undefined;
+
+  useEffect(() => {
+    if (!accountId) return;
+    const controller = new AbortController();
+    function refresh() {
+      api.get(`/ParkingLots/${lotId}/slots`, { signal: controller.signal, timeout: 8000 }).then(({ data }) => {
+        if (!controller.signal.aborted) setNames(new Map(data.map((space) => [space.slotId, space.slotNumber])));
+      }).catch(() => {
+        if (!controller.signal.aborted) setNames(new Map());
+      });
+    }
+    refresh();
+    const timer = setInterval(refresh, 15000);
+    return () => {
+      clearInterval(timer);
+      controller.abort();
+    };
+  }, [accountId, lotId]);
 
   useEffect(() => {
     if (!accountId) return;
@@ -167,7 +187,7 @@ function MonitoredSpaces({ rows, accountId, bookingWindow }) {
           </Typography>
         </Box>
       )}
-      <ParkingMap rows={rows} frameSize={frameSize} bookings={bookings} />
+      <ParkingMap rows={rows} frameSize={frameSize} bookings={bookings} names={names} />
       <Stack component="ul" aria-label="Map legend" direction="row" sx={{ listStyle: "none", flexWrap: "wrap", gap: 1.5 }}>
         {Object.values(states).filter((state) => state.fill).map(({ label, fill }) => (
           <Stack component="li" key={label} direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
@@ -216,9 +236,19 @@ function FeedDetails({ first }) {
           <Box component="dt">Last update</Box>
           <Box component="dd">
             {first
-              ? <time dateTime={first.publishedAt}>{new Date(first.publishedAt).toLocaleString()}</time>
+              ? <time dateTime={first.publishedAt} title={first.publishedAt}>{new Date(first.publishedAt).toLocaleString()}</time>
               : "—"}
           </Box>
+          {first?.frameId && <>
+            <Box component="dt">Frame ID</Box>
+            <Box component="dd" sx={{ overflowWrap: "anywhere", maxWidth: "20ch" }} data-frame-id={first.frameId}>
+              {first.frameId}
+            </Box>
+            <Box component="dt">Captured at</Box>
+            <Box component="dd"><time dateTime={first.observedAt} title={first.observedAt}>
+              {new Date(first.observedAt).toLocaleString()}
+            </time></Box>
+          </>}
         </Box>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>Refreshes every 15 seconds</Typography>
       </Box>
@@ -314,6 +344,7 @@ function LiveOccupancy({ parkingLots = [], detailed = false, bookingWindow }) {
               <Typography variant="body2" color="text.secondary" sx={{ mt: 1.75 }}>
                 Occupied describes a vehicle observed in a space. Reserved describes a booking for a time window.
               </Typography>
+              <Typography variant="body2" color="text.secondary">The schematic uses camera pixels.</Typography>
             </CardContent>
           </Card>
           <Card sx={{ borderRadius: 3 }}>

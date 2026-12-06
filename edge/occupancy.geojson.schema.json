@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Smart Parking S5 public parking points",
+  "type": "object",
+  "required": ["type", "features"],
+  "additionalProperties": false,
+  "properties": {
+    "type": {"const": "FeatureCollection"},
+    "features": {
+      "type": "array",
+      "maxItems": 500,
+      "items": {
+        "type": "object",
+        "required": ["type", "geometry", "properties"],
+        "additionalProperties": false,
+        "properties": {
+          "type": {"const": "Feature"},
+          "geometry": {
+            "type": "object",
+            "required": ["type", "coordinates"],
+            "additionalProperties": false,
+            "properties": {
+              "type": {"const": "Point"},
+              "coordinates": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "prefixItems": [
+                  {"type": "number", "minimum": -180, "maximum": 180},
+                  {"type": "number", "minimum": -90, "maximum": 90}
+                ]
+              }
+            }
+          },
+          "properties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["cameraId", "lotId", "slotId", "occupancy", "connectionStatus", "processingStatus",
+                         "observedAt", "publishedAt", "expiresAt", "freshness", "sourceMode", "coordinateKind"],
+            "properties": {
+              "cameraId": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,48}$"},
+              "lotId": {"type": "integer", "minimum": 1, "maximum": 2147483647},
+              "slotId": {"type": "integer", "minimum": 1, "maximum": 2147483647},
+              "occupancy": {"enum": ["free", "occupied", "unknown"]},
+              "connectionStatus": {"enum": ["connecting", "connected", "reconnecting", "unknown"]},
+              "processingStatus": {"enum": ["waiting", "ok", "invalid_frame", "privacy_error", "inference_error", "disconnected", "stale"]},
+              "observedAt": {"type": ["string", "null"], "format": "date-time"},
+              "publishedAt": {"type": "string", "format": "date-time"},
+              "expiresAt": {"type": ["string", "null"], "format": "date-time"},
+              "freshness": {"enum": ["fresh", "stale", "unavailable"]},
+              "sourceMode": {"enum": ["rtsp", "rtsp_replay", "video"]},
+              "frameId": {"type": ["string", "null"], "pattern": "^[0-9a-f]{32}$"},
+              "coordinateKind": {"enum": ["illustrative", "surveyed", "unspecified"]}
+            }
+          }
+        }
+      }
+    }
+  }
+}

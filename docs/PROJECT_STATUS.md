@@ -1,5 +1,9 @@
 # S5 project status
 
+## Assignment completion follow-up
+
+The user confirmed `4ede495` ran on Windows with continuous Garage RTSP and the previous native viewer. This follow-up correlates the private viewer with the real publication by frame ID and UTC timestamps, validates both public schemas, and adds `-Cron`, native calibration and specific-slot booking. Linux tests covered the continuous replay and the native calibration and viewer. The new launcher argument vectors were exercised under PowerShell 7. The updated Windows feature set still needs its first native run. [Current measurements](TEST_REPORT.md) · [University demonstration](DEMONSTRATION.md)
+
 ## Functional and classroom demonstration follow-up
 
 The user verified the `1416f96` baseline on Windows, including monitoring, provider setup and driver booking. The follow-up adds signed-in reservation visualization with local-time filters, a public physical-only map, recorded TCP RTSP replay and a local vision viewer. Two additional clips have distinct verified calibrations. Windows upgrade instructions preserve the working database, configuration and downloads. [Current regression evidence](TEST_REPORT.md) · [Windows update and demonstration](WINDOWS_DEMO.md)

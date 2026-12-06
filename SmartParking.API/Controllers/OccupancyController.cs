@@ -52,7 +52,8 @@ public sealed class OccupancyController(
             properties = new
             {
                 o.CameraId, o.LotId, o.SlotId, o.Occupancy, o.ConnectionStatus, o.ProcessingStatus,
-                o.ObservedAt, o.PublishedAt, o.ExpiresAt, o.Freshness, o.SourceMode
+                o.ObservedAt, o.PublishedAt, o.ExpiresAt, o.Freshness, o.SourceMode,
+                o.FrameId, coordinateKind = o.Location!.Kind ?? "unspecified"
             }
         });
 
@@ -86,7 +87,8 @@ public sealed class OccupancyController(
             var rows = data.Select(row => row!).ToArray();
             var first = rows[0];
             if (rows.Any(row => row.LotId != first.LotId || row.CameraId != first.CameraId ||
-                                row.PublishedAt != first.PublishedAt || row.FrameSize != first.FrameSize) ||
+                                row.PublishedAt != first.PublishedAt || row.FrameSize != first.FrameSize ||
+                                row.FrameId != first.FrameId || row.ObservedAt != first.ObservedAt) ||
                 rows.Select(row => row.SlotId).Distinct().Count() != rows.Length)
                 return null;
             if (lotId.HasValue && lotId != first.LotId)

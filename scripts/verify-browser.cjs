@@ -82,7 +82,17 @@ async function provisionLot(provider) {
   const updatedName = name + " updated";
   await editing.getByLabel("Parking name").fill(updatedName);
   await editing.getByRole("button", { name: "Save Changes" }).click();
-  await provider.getByRole("article", { name: updatedName }).waitFor();
+  const updated = provider.getByRole("article", { name: updatedName });
+  await updated.getByRole("button", { name: "Manage spaces" }).click();
+  const spaces = provider.getByRole("dialog", { name: /Manage spaces/ });
+  await spaces.getByRole("button", { name: "Edit A1", exact: true }).click();
+  await spaces.getByLabel("Space name").fill("North-1");
+  await spaces.getByRole("button", { name: "Save space" }).click();
+  await spaces.getByText("Saved space North-1.", { exact: true }).waitFor();
+  await spaces.getByLabel("Space name").fill("North-2");
+  await spaces.getByRole("button", { name: "Save space" }).click();
+  await spaces.getByText("Saved space North-2.", { exact: true }).waitFor();
+  await spaces.getByRole("button", { name: "Close", exact: true }).click();
   return updatedName;
 }
 
@@ -124,20 +134,25 @@ async function bookSlot(driver, lotName) {
 
   await dialog.getByLabel("Start time").fill(await localInput(start));
   await dialog.getByLabel("End time").fill(await localInput(end));
+  await dialog.getByRole("combobox", { name: "Parking space" }).click();
+  await driver.getByRole("option", { name: /^North-1/ }).click();
   const booking = driver.waitForResponse((response) => apiRequest(response.request(), "POST", "/Reservations"));
   await dialog.getByRole("button", { name: "Confirm Reservation" }).click();
 
   const bookingResponse = await booking;
   assert.ok(bookingResponse.ok(), `Reservation returned ${bookingResponse.status()}`);
-  const { slotId } = await bookingResponse.json();
+  const { slotId, slotNumber } = await bookingResponse.json();
   const body = bookingResponse.request().postDataJSON();
   assert.equal(body.startTime, start.toISOString());
   assert.equal(body.endTime, end.toISOString());
+  assert.equal(body.slotId, slotId);
+  assert.equal(slotNumber, "North-1");
   await driver.getByText(/Reservation created successfully/).waitFor();
   await driver.getByRole("list", { name: "Space and reservation status" })
     .getByText(new RegExp(`^Space ${slotId} · .* · Your reservation$`)).waitFor();
   const confirmed = driver.getByText("confirmed", { exact: true });
   await confirmed.waitFor();
+  await driver.locator('svg text').getByText("North-1", { exact: true }).waitFor();
   await confirmed.scrollIntoViewIfNeeded();
   await capture(driver, "driver-reservation");
 }
@@ -157,10 +172,14 @@ async function checkPublicMonitoring(page, initialRequestAt) {
   for (const label of ["Camera connection", "Processing", "Last update", "Refreshes every 15 seconds", sourceLabel]) {
     await view.getByText(label, { exact: true }).waitFor();
   }
+  if (process.env.VERIFY_FRAME_ID) {
+    await view.locator("[data-frame-id]").waitFor();
+    assert.match(await view.locator("[data-frame-id]").getAttribute("data-frame-id"), /^[0-9a-f]{32}$/);
+  }
   await view.getByText(/Face and plate redaction can miss/).waitFor();
   await view.getByText(/Reserved describes a booking/).waitFor();
   const request = page.waitForRequest((item) => apiRequest(item, "GET", "/occupancy"), { timeout: 25_000 });
-  const previous = await view.locator("time").getAttribute("datetime");
+  const previous = await view.locator("time").first().getAttribute("datetime");
   assert.equal(Boolean((await request).headers().authorization), false);
   const elapsed = (performance.now() - initialRequestAt) / 1000;
   assert.ok(elapsed >= 13.5 && elapsed <= 17.5, `Unexpected browser refresh interval ${elapsed.toFixed(2)} s`);

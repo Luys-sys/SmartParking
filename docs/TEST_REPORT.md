@@ -1,5 +1,18 @@
 # S5 test report
 
+## Assignment completion follow-up
+
+| Check | Actual result |
+| --- | --- |
+| Continuous Garage, stock calibration | Six private preview and SQL-backed public publications matched on frame ID, capture and publication timestamps, and slot states. Literal Supercronic gaps were 14.931, 14.988, 14.994, 15.000 and 15.036 s. Slot 1 changed from free at frame `f35bb05562c947bc9fd98c54322146c7` to occupied at `71511910994144659e39ef74a82e48b0` and later returned to free. Five masks were applied across these samples. |
+| Interactive calibration and live result | Tk test selected the real Garage recording, authenticated to a Provider account, saved four convex mappings against actual SQL IDs and rejected a duplicate mapping. The configured RTSP service processed the saved result. Five synchronized publications passed the root array schema and nonempty GeoJSON schema through the edge and API. All four points were explicitly illustrative. Gaps were 15.064, 14.949, 15.006 and 14.988 s. Slot 4 changed from occupied at frame `1e5792cd7f2b44cfab08b53c95e5f0d7` to free at `ecc3254f583145c29c4a8eb16314071a`. |
+| Actual native and browser views | On a private virtual display, Tk loaded a PNG with the same frame ID as the four public API records. Chromium displayed frame `bf944e6c593c422b8312213339d48a53` and all four physical states from the private packet, with only geometry in the page and no guest booking controls. |
+| RTSP interruption | Stopping the real FFmpeg publisher produced all Unknown in the API and the private viewer. The preview had a blank background and no frame ID or vehicle or mask counts. Restarting the publisher restored a fresh frame ID. |
+| SQL API and browser | Protected space changes preserved IDs, names and booking history. Disabled spaces were rejected and a space with a future booking could not be disabled. Three simultaneous claims for the same space produced one success. Chromium covered Provider and Driver journeys, selecting the named slot, the map and My Reservations, all nine overlay combinations, anonymous monitoring, mobile layout, authentication, and a 15.01 s poll. |
+| Regression | .NET built with zero errors and warnings. ESLint and Vite build passed with the existing chunk-size warning. All 23 Python tests passed. The API suite validated fail-closed and stale snapshots. PowerShell 7 on Linux exercised both simulated Windows and Linux argument vectors and launched the continuous Cron replay with the native viewer enabled. |
+
+The timing is from Linux Docker and reflects real Supercronic publications. Frame transitions are model outputs from continuous authorized footage. Mask counts are observations, with possible duplicates and misses. They say nothing about legal compliance or field accuracy. The user confirmed Windows execution of the previous release. The updated features remain unverified on a native Windows host. [Windows guide](WINDOWS_DEMO.md)
+
 ## Functional and demonstration follow-up
 
 This run used Linux, Docker, SQL Server 2022, Python 3.12, .NET 8 and Chromium. The earlier Windows run was confirmed by the user. The new replay and viewer have not been rerun on a native Windows host.

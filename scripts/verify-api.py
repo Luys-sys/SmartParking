@@ -220,6 +220,36 @@ def verify(base, snapshot):
     assert request(own_reservations, token=tokens["driver"])[0] == previous
     print("PASS typed public snapshot, SQL ID filtering, GeoJSON, privacy allowlist and reservation separation")
 
+    inventory = f"/parkinglots/{lot_id}/slots"
+    request(inventory, 401)
+    first_slot = request(inventory, token=tokens["driver"])[0][0]
+    assert set(first_slot) == {"slotId", "slotNumber", "floorLevel", "slotType", "bookable"}
+    revision = {"slotNumber": "Bay-A", "floorLevel": 0, "slotType": "electric", "bookable": True}
+    request(inventory, 403, revision, token=tokens["driver"])
+    request(inventory, 404, revision, token=tokens["provider2"])
+    original_id = first_slot["slotId"]
+    renamed, _ = request(f"{inventory}/{original_id}", body=revision, method="PUT", token=tokens["provider"])
+    assert renamed["slotId"] == original_id and renamed["slotNumber"] == "Bay-A"
+    retained = request(own_reservations, token=tokens["driver"])[0]
+    assert next(row for row in retained if row["slotId"] == original_id)["slotNumber"] == "Bay-A"
+    request(f"{inventory}/{original_id}", 409, {**revision, "bookable": False}, "PUT", tokens["provider"])
+    request(inventory, 409, revision, token=tokens["provider"])
+    new_slot, _ = request(inventory, body={**revision, "slotNumber": "Bay-B"}, token=tokens["provider"])
+    target = {**reservation, "slotId": new_slot["slotId"]}
+    assert len(request(inventory, token=tokens["driver"])[0]) == 4
+    assert next(item for item in request(own_lots, token=tokens["provider"])[0] if item["lotId"] == lot_id)["totalSpaces"] == 4
+    request("/reservations", 404, {**target, "slotId": 2147483647}, token=tokens["driver"])
+    request(f"{inventory}/{target['slotId']}", body={**revision, "slotNumber": "Bay-B", "bookable": False},
+            method="PUT", token=tokens["provider"])
+    request("/reservations", 409, target, token=tokens["driver"])
+    request(f"{inventory}/{target['slotId']}", body={**revision, "slotNumber": "Bay-B"},
+            method="PUT", token=tokens["provider"])
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        outcomes = list(pool.map(lambda _: request("/reservations", (200, 409), target,
+                                                   token=tokens["driver"])[0], range(3)))
+    assert [row["slotId"] for row in outcomes if "slotId" in row] == [target["slotId"]]
+    print("PASS slot inventory, protected edits, retained IDs, out-of-service policy and targeted concurrency")
+
     items[0]["rtspUrl"] = "unexpected"
     write_snapshot(items)
     request("/occupancy", 503)

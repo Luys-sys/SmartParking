@@ -41,12 +41,14 @@
         "type": ["object", "null"], "required": ["longitude", "latitude"], "additionalProperties": false,
         "properties": {
           "longitude": {"type": "number", "minimum": -180, "maximum": 180},
-          "latitude": {"type": "number", "minimum": -90, "maximum": 90}
+          "latitude": {"type": "number", "minimum": -90, "maximum": 90},
+          "kind": {"enum": ["illustrative", "surveyed"]}
         }
       },
       "occupancy": {"enum": ["free", "occupied", "unknown"]},
       "confidence": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
       "observedAt": {"type": ["string", "null"], "format": "date-time"},
+      "frameId": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
       "publishedAt": {"type": "string", "format": "date-time"},
       "expiresAt": {"type": ["string", "null"], "format": "date-time"},
       "freshness": {"enum": ["fresh", "stale", "unavailable"]},
@@ -67,6 +69,10 @@
       {
         "if": {"properties": {"freshness": {"const": "unavailable"}}},
         "then": {"properties": {"observedAt": {"type": "null"}, "expiresAt": {"type": "null"}}}
+      },
+      {
+        "if": {"required": ["frameId"]},
+        "then": {"properties": {"observedAt": {"type": "string"}}}
       }
     ]
   },

@@ -1,0 +1,6 @@
+services:
+  edge:
+    environment:
+      PARKING_LOCAL_VIEWER: "1"
+    tmpfs:
+      - /preview:rw,noexec,nosuid,nodev,size=16m,mode=0700,uid=${EDGE_UID:-1000},gid=${EDGE_GID:-1000}

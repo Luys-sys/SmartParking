@@ -35,6 +35,7 @@ const emptyVehicleForm = {
 
 const emptyReservationForm = {
   assignmentId: "",
+  slotId: "",
   startTime: "",
   endTime: "",
 };
@@ -51,6 +52,7 @@ function DriverDashboard() {
   );
 
   const [selectedParkingLot, setSelectedParkingLot] = useState(null);
+  const [slotInventory, setSlotInventory] = useState(null);
 
   const [loadingDashboard, setIsLoading] = useState(true);
   const [isSubmittingVehicle, setIsSubmittingVehicle] = useState(false);
@@ -63,6 +65,19 @@ function DriverDashboard() {
   const currentUser = useSession()?.user;
   const userId = currentUser?.userId;
   const isLoading = Boolean(userId) && loadingDashboard;
+  const selectedLotId = selectedParkingLot?.lotId;
+  const bookableSpaces = slotInventory?.lotId === selectedLotId ? slotInventory?.spaces : undefined;
+
+  useEffect(() => {
+    if (!selectedLotId) return;
+    const controller = new AbortController();
+    api.get(`/ParkingLots/${selectedLotId}/slots`, { signal: controller.signal }).then(({ data }) => {
+      setSlotInventory({ lotId: selectedLotId, spaces: data.filter((space) => space.bookable) });
+    }).catch(() => {
+      if (!controller.signal.aborted) setSlotInventory({ lotId: selectedLotId, spaces: null });
+    });
+    return () => controller.abort();
+  }, [selectedLotId]);
 
   useEffect(() => {
     if (!userId) return;
@@ -140,10 +155,12 @@ function DriverDashboard() {
     setErrorMessage("");
     setSuccessMessage("");
     setSelectedParkingLot(parkingLot);
+    setSlotInventory(null);
 
     setReservationForm({
       assignmentId:
         vehicles.length === 1 ? vehicles[0].assignmentId : "",
+      slotId: "",
       startTime: "",
       endTime: "",
     });
@@ -191,6 +208,7 @@ function DriverDashboard() {
       const response = await api.post("/Reservations", {
         assignmentId: Number(reservationForm.assignmentId),
         lotId: selectedParkingLot.lotId,
+        ...(reservationForm.slotId ? { slotId: Number(reservationForm.slotId) } : {}),
         startTime: start.toISOString(),
         endTime: end.toISOString(),
       });
@@ -675,6 +693,16 @@ function DriverDashboard() {
                 {vehicle.model} — {vehicle.plateNumber}
               </MenuItem>
             ))}
+          </TextField>
+
+          <TextField select label="Parking space" name="slotId" fullWidth
+            value={reservationForm.slotId} onChange={handleReservationChange} sx={{ mb: 2 }}
+            helperText={bookableSpaces === null ? "Space list unavailable. Automatic assignment is still available."
+              : "Scheduled availability is confirmed when you book."}>
+            <MenuItem value="">Any available space</MenuItem>
+            {bookableSpaces?.map((space) => <MenuItem key={space.slotId} value={space.slotId}>
+              {space.slotNumber} · floor {space.floorLevel} · {space.slotType}
+            </MenuItem>)}
           </TextField>
 
           <TextField

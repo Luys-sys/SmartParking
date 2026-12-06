@@ -4,6 +4,8 @@ The original assignment description supplied in the Master Task calls for an aut
 
 ## Run cron publication in Docker
 
+On Windows with the existing launcher, run `pwsh -NoProfile -File .\scripts\start-windows-demo.ps1 -Step Prepare -Replay -Cron -LocalViewer -Clip Garage`. Start the API and Web with the same project as usual. This launches the continuous classroom clip and the literal scheduler. `-LocalViewer` is optional and uses only private Docker memory. [Windows walkthrough](WINDOWS_DEMO.md)
+
 The cron build target uses Linux AMD64 or ARM64. Its Supercronic release and MIT notice are pinned and SHA-256 verified in the Docker build. Docker Desktop can run the same Linux images. [Supercronic release](https://github.com/aptible/supercronic/releases/tag/v0.2.51)
 
 From the repository root after fetching the edge assets, assign a separate public directory to each running worker.

@@ -27,15 +27,17 @@ The original assignment excerpt asks for an automated cron worker. The later imp
 | 6 · Free, occupied, unknown and confidence | Three states checked. Confidence is a detector score only for qualifying occupied states. The union of applied privacy masks downgrades unsupported free claims to unknown. Verified all three states through the prepared video cycle. |
 | 6 · Invalid frames, retry and safe errors | Invalid frame gate, reconnect generation, bounded backoff and failed model startup snapshots. No private error text or frame fallback is published. |
 | 6 · Privacy-preserving preview | Geometry-only SVG and React map. Integration checks verify no embedded image. |
+| Synchronized visual evidence | The opt-in replay viewer receives a privately rendered packet through Docker. The edge generates its image and all public states from the same result. Six continuous Garage publications and five calibrated publications were matched by ID and timestamp through the API. |
+| Operator calibration | Native tool authenticates to the loopback API as the owning provider, reads actual slots, takes image dimensions from the recording and validates each polygon with the edge parser. Verified a four-slot calibration and actual RTSP inference. |
 | 6 · Model license, choice and limitations | [Models and licenses](MODELS.md) and [benchmark](PRIVACY_EVALUATION.md). |
 | 7 · Camera, lot and slot identifiers | Opaque camera ID and existing integer inventory IDs in a typed contract. SQL integration tests include unmatched rows. |
 | 7 · Slot polygons and vehicle-space attributes | Pixel coordinates, frame dimensions and space width, length and type. Geometry and schema validated. |
 | 7 · Physical state, observation time and confidence | Timestamp applied to the captured sample. Failure before frame receipt yields no observation timestamp. |
 | 7 · Freshness and processing/connection status | Snapshot and observation expiry, stale downgrades, startup failure and reconnect states tested. |
 | 7 · JSON schema, mapping and dictionary | [Schema](../edge/occupancy.schema.json) and [semantic dictionary](SEMANTIC_MODEL.md). |
-| 7 · Pixel and geographic mapping | Camera geometry and latitude/longitude are independent, explicit inputs. GeoJSON uses longitude first. |
+| 7 · Pixel and geographic mapping | Independent pixel polygons and explicit longitude-first points. Geographic provenance is illustrative, surveyed or unspecified. Both actual public outputs validated against strict JSON and GeoJSON schemas. |
 | 7 · Retention and international privacy principles | [Privacy taxonomy](PRIVACY.md) includes retention, access boundaries and sourced GDPR, EDPB, OECD and NIST references. Field compliance assessment remains open. |
-| 8 · Literal cron | Optional Docker overlay runs pinned Supercronic every 15 seconds. The resident worker receives a local publication trigger. [Cron configuration](CRON.md). |
+| 8 · Literal cron | Pinned Supercronic runs every 15 seconds with the Windows launcher's `-Cron` option. Verified the real scheduler and measured publication intervals on continuous RTSP. [Cron configuration](CRON.md). |
 | 8 · Automated generation, timestamps and interval | Default 15-second monotonic scheduler and literal UTC-quarter-minute cron. Capture, processing and publishing remain independent. Docker timing, missed ticks and recovery tested. |
 | 8 · Public index and safe logs | JSON, GeoJSON and schematic output; fixed status messages. RTSP secret sentinel checked against outputs and logs. |
 | 9 · Docker, dependencies and compose | Pinned base and dependencies, Compose, optional RTSP secret-file mount and environment example. Linux Docker built and executed. |
@@ -44,6 +46,8 @@ The original assignment excerpt asks for an automated cron worker. The later imp
 | 10 · ASP.NET and SQL integration | Read-only endpoints verify existing lot/slot IDs. No new occupancy table or production schema migration. JWT policies apply to business endpoints and preserve anonymous physical observation reads. |
 | 10 · Live React counts, times, connection and map | Browser checks cover the current driver dashboard and provider lot creation. |
 | 10 · Separate reservation and physical occupancy state | Signed-in time-window selection and separate reservation outlines. Guests receive geometry and physical observations alone. SQL tests cover overlap and ownership. Chromium exercised all nine combinations of the three physical and three booking states. |
+| S4 · Individual space management and booking | Provider adds or edits a space in an owned lot, preserving IDs and history. Driver can reserve a specific name using the existing reservation transaction. SQL verified one successful claim among three concurrent requests for the same space. Browser verified its name in the map and reservation. |
+| Windows · Launcher arguments | `Prepare` and `Viewer` use explicit argument arrays. A PowerShell regression exercised both Windows and Linux argument vectors. These vectors were simulated on Linux. |
 | Demonstration · Additional parking footage | Intel Garage and MEVA Campus were decoded and checked with independently drawn polygons and pinned file hashes. [Video sources](VIDEO_SOURCES.md). |
 | Demonstration · Local vision viewer | The desktop viewer uses the existing pre-inference privacy pipeline, applies additional whole-frame detail reduction and renders boxes and polygons on authorized footage. Failed inputs receive a blank background with Unknown geometry. |
 | 11 · Processing and privacy unit tests | Frame validity, ordering, masked cores, startup failure, coverage safeguards and invalid redactor output. |

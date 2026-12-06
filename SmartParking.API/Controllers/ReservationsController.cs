@@ -106,9 +106,13 @@ public sealed class ReservationsController(ApplicationDbContext context) : Contr
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         if (await context.LockParkingLot(request.LotId, cancellationToken) is null)
             return NotFound(new { message = "Parking lot was not found." });
+        if (request.SlotId is int selectedId && !await context.ParkingSlots.AnyAsync(slot =>
+                slot.LotId == request.LotId && slot.SlotId == selectedId, cancellationToken))
+            return NotFound(new { message = "The selected space was not found in this parking lot." });
 
         var availableSlot = await context.ParkingSlots
             .Where(slot => slot.LotId == request.LotId && slot.Status != "maintenance" && slot.Status != "out_of_service")
+            .Where(slot => request.SlotId == null || slot.SlotId == request.SlotId)
             .Where(slot => !context.Reservations.Any(reservation =>
                 reservation.SlotId == slot.SlotId && reservation.Status != "cancelled" &&
                 start < reservation.EndTime && end > reservation.StartTime))
@@ -116,7 +120,11 @@ public sealed class ReservationsController(ApplicationDbContext context) : Contr
             .FirstOrDefaultAsync(cancellationToken);
 
         if (availableSlot is null)
+        {
+            if (request.SlotId.HasValue)
+                return Conflict(new { message = "The selected space cannot be reserved for that time." });
             return BadRequest(new { message = "No parking spaces are available for the selected time." });
+        }
 
         var reservation = new Reservation
         {

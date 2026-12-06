@@ -48,7 +48,8 @@ def verify(directory, interval, updates, demo_cycle=False):
         "occupancy.json", "occupancy.geojson", "parking-map.svg",
     }
     feature_collection = json.loads((directory / "occupancy.geojson").read_text(encoding="utf-8"))
-    assert feature_collection["type"] == "FeatureCollection"
+    geo_schema = schema.with_name("occupancy.geojson.schema.json")
+    Draft202012Validator(json.loads(geo_schema.read_text()), format_checker=FormatChecker()).validate(feature_collection)
     assert len(feature_collection["features"]) == sum(row["location"] is not None for row in items)
     svg = ET.parse(directory / "parking-map.svg")
     ns = {"s": "http://www.w3.org/2000/svg"}

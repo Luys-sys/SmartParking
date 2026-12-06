@@ -5,12 +5,12 @@
   "slots": [
     {"slotId": 1, "polygon": [[140, 12], [249, 12], [248, 76], [139, 76]],
       "vehicleSpace": {"widthM": 2.5, "lengthM": 5, "type": "standard"},
-      "location": {"longitude": -0.12782, "latitude": 51.50741}},
+      "location": {"longitude": -0.12782, "latitude": 51.50741, "kind": "illustrative"}},
     {"slotId": 2, "polygon": [[90, 352], [215, 352], [219, 425], [90, 425]],
       "vehicleSpace": {"widthM": 2.5, "lengthM": 5, "type": "standard"},
-      "location": {"longitude": -0.12779, "latitude": 51.50741}},
+      "location": {"longitude": -0.12779, "latitude": 51.50741, "kind": "illustrative"}},
     {"slotId": 3, "polygon": [[533, 200], [638, 200], [662, 264], [516, 264]],
       "vehicleSpace": {"widthM": 2.5, "lengthM": 5, "type": "standard"},
-      "location": {"longitude": -0.12776, "latitude": 51.50741}}
+      "location": {"longitude": -0.12776, "latitude": 51.50741, "kind": "illustrative"}}
   ]
 }

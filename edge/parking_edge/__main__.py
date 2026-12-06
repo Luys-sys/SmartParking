@@ -6,10 +6,12 @@ import sys
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
+from uuid import uuid4
 
 from .capture import Capture
 from .config import load_camera, seconds, source_settings
 from .cron import run_cron
+from .preview import PATH as PREVIEW_PATH, write_preview
 from .publication import fixed_rate, prepare_directory, publish, rows
 from .privacy import Redactor
 from .vision import Pipeline, Vehicles
@@ -18,11 +20,12 @@ LOG = logging.getLogger("parking-edge")
 
 
 class Processor:
-    def __init__(self, capture, pipeline, stop, interval):
+    def __init__(self, capture, pipeline, stop, interval, preview=False):
         self.capture = capture
         self.pipeline = pipeline
         self.stop = stop
         self.interval = interval
+        self.preview = preview
         self.result = None
         self.lock = threading.Lock()
 
@@ -35,9 +38,10 @@ class Processor:
             if sample is None or sample.number == last_frame:
                 return
             last_frame = sample.number
-            status, occupancy = self.pipeline.process(sample.frame)
+            analysis = self.pipeline.analyze(sample.frame)
             with self.lock:
-                self.result = (sample.generation, (sample.captured_at, status, occupancy))
+                self.result = (sample.generation, (sample.captured_at, analysis.status, analysis.occupancy,
+                                                   uuid4().hex, analysis if self.preview else None))
 
         fixed_rate(self.stop, tick, self.interval)
 
@@ -69,6 +73,7 @@ def healthy(directory, interval):
 
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    preview = os.environ.get("PARKING_LOCAL_VIEWER") == "1"
     try:
         directory, interval, stale, scheduler = runtime()
         if sys.argv[1:] == ["--healthcheck"]:
@@ -83,12 +88,16 @@ def main():
         if replay not in ("0", "1") or (replay == "1" and not live):
             raise ValueError("Replay mode requires an RTSP source")
         source_mode = "rtsp_replay" if replay == "1" else ("rtsp" if live else "video")
+        if preview:
+            if source_mode != "rtsp_replay" or not PREVIEW_PATH.parent.is_mount():
+                raise ValueError("Preview requires a private replay mount")
+            PREVIEW_PATH.unlink(missing_ok=True)
         model = Path(os.environ.get("PARKING_MODEL", "work/s5/assets/yolox-s.onnx"))
         privacy_assets = Path(os.environ.get("PARKING_PRIVACY_ASSETS", str(model.parent)))
         face_override = os.environ.get("PARKING_FACE_CASCADE")
         plate_override = os.environ.get("PARKING_PLATE_CASCADE")
         source_file = os.environ.get("PARKING_SOURCE_FILE")
-        private_paths = [calibration, model, privacy_assets]
+        private_paths = [calibration, model, privacy_assets, PREVIEW_PATH.parent]
         private_paths += [Path(path) for path in (face_override, plate_override, source_file) if path]
         if not live:
             private_paths.append(Path(source))
@@ -113,7 +122,7 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     signal.signal(signal.SIGINT, lambda *_: stop.set())
     capture = Capture(source, live, stop)
-    processor = Processor(capture, pipeline, stop, processing_interval)
+    processor = Processor(capture, pipeline, stop, processing_interval, preview)
     threads = [
         threading.Thread(target=target, name=name, daemon=True)
         for name, target in (("capture", capture.run), ("processing", processor.run))
@@ -132,6 +141,11 @@ def main():
             LOG.error("Could not write public snapshot. Will retry on the next tick.")
             return
         status = (connection, items[0]["processingStatus"])
+        if preview:
+            try:
+                write_preview(camera, items, observation[4] if observation else None)
+            except Exception:
+                LOG.warning("Private preview unavailable for this publication")
         if previous != status:
             LOG.info("Snapshot status: %s / %s", *status)
             previous = status

@@ -1,4 +1,5 @@
 import Navbar from "../components/layout/Navbar";
+import ParkingSlotManager from "../components/ParkingSlotManager";
 import {
   Alert,
   Box,
@@ -36,6 +37,7 @@ function ProviderDashboard() {
   const [parkingLots, setParkingLots] = useState([]);
   const [formData, setFormData] = useState(emptyForm);
   const [editData, setEditData] = useState(null);
+  const [spaceLot, setSpaceLot] = useState(null);
 
   const [loadingLots, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -393,6 +395,7 @@ function ProviderDashboard() {
                           </Box>
 
                           <Stack direction="row">
+                            <Button onClick={() => setSpaceLot(parkingLot)}>Manage spaces</Button>
                             <Tooltip title="Edit">
                               <IconButton
                                 aria-label={`Edit ${parkingLot.lotName}`}
@@ -434,6 +437,7 @@ function ProviderDashboard() {
         </Grid>
       </Grid>
 
+      {spaceLot && <ParkingSlotManager lot={spaceLot} onClose={() => setSpaceLot(null)} onSaved={loadParkingLots} />}
       <Dialog
         open={Boolean(editData)}
         onClose={() => setEditData(null)}

@@ -1,5 +1,9 @@
 # Smart Parking S5 final validation report
 
+## Assignment completion follow-up
+
+The continuous Garage RTSP replay was verified with literal Supercronic. A private native viewer used the actual edge publication and correlated it with the dashboard's frame ID. A native calibration run generated four database-backed regions, and inference from that calibration produced both semantic JSON and illustrative mapped GeoJSON points. The existing SQL schema supported adding, renaming and booking individual spaces with the same per-lot concurrency protection. [Measured test results](TEST_REPORT.md) · [University demonstration](DEMONSTRATION.md)
+
 ## Reservation map and recorded demonstrations
 
 The user verified the previous project in Windows. The follow-up adds an authenticated map projection that uses the signed-in account and time window. It does not modify the physical occupancy API or SQL reservation allocation. Chromium verified identity-aware reservation markers and nine combinations of occupancy and booking status.

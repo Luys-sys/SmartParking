@@ -19,6 +19,9 @@ One camera calibration maps multiple existing physical spaces in a lot. The sema
 | `processingStatus` | `waiting`, `ok`, `invalid_frame`, `privacy_error`, `inference_error`, `disconnected` or `stale`. |
 | `connectionStatus` | `connecting`, `connected` or `reconnecting`. The API also emits `unknown` when publication expires. |
 | `sourceMode` | `rtsp` for a live camera, `rtsp_replay` for the explicitly configured recorded RTSP replay or `video` for a local recording. |
+| `frameId` | Optional opaque identifier assigned to a processed sample. Viewer and public rows share it where there is a sample. `publishedAt` distinguishes publications if an observation is reused. |
+
+When a location is supplied, its optional `kind` may be `illustrative` or `surveyed`. GeoJSON carries it as `coordinateKind` and displays `unspecified` for legacy configurations. Pixels in the schematic have no geographic meaning. Stock traffic points are illustrative. Garage and Campus omit points. A surveyed value represents operator-supplied coordinates. The app validates range and shape. It cannot establish that a survey occurred.
 
 ## Mapping rules
 

@@ -37,15 +37,15 @@ Docker should report `linux`. Use a fresh demo project if you want the sample ca
 ## Terminal 1 · Start the recorded RTSP demonstration
 
 ```powershell
-pwsh -NoProfile -File .\scripts\start-windows-demo.ps1 -Step Prepare -Replay
+pwsh -NoProfile -File .\scripts\start-windows-demo.ps1 -Step Prepare -Replay -Cron -LocalViewer -Clip Garage
 docker compose -p smartparking-s5-win ps
 Get-Content .\work\s5\smartparking-s5-win-public\occupancy.json -Raw |
-    ConvertFrom-Json | Format-Table slotId,occupancy,processingStatus,publishedAt
+    ConvertFrom-Json | Format-Table slotId,occupancy,processingStatus,publishedAt,frameId
 ```
 
-The helper prepares the 80-second demonstration clip. FFmpeg loops it over actual TCP RTSP to MediaMTX, and OpenCV consumes that stream inside Docker. No RTSP ports are published on the host. The dashboard labels the source **Recorded RTSP Replay**. Wait up to a full clip cycle for all three states. The intentionally dark interval reports `invalid_frame` and `unknown`. Omit `-Replay` to run directly from a file.
+This command loops the continuous Intel Garage clip over TCP RTSP through MediaMTX. OpenCV consumes that stream inside Docker, and the literal Supercronic timer publishes on UTC quarter-minute boundaries. No RTSP or preview ports are published. The dashboard labels the source **Recorded RTSP Replay**. Omit `-LocalViewer` to disable the private frame preview. Previous `Prepare -Replay` commands still run the traffic clip with the monotonic scheduler when no optional switches are supplied.
 
-For additional footage, use `-Step Prepare -Replay -Clip Garage` or `-Step Prepare -Replay -Clip Campus`. Each uses its own camera calibration and the same three demo SQL slot IDs. Put a remapped calibration under `work/s5` and pass `-Calibration .\work\s5\my-camera.json` when your IDs differ. [Sources and usage conditions](VIDEO_SOURCES.md)
+Use `-Clip Campus` to switch to the MEVA campus footage. Each stock calibration assumes lot 1 and spaces 1–3. On a different inventory, create a matching calibration through the tool below. Garage and Campus stock profiles omit geographic points. [Sources and usage conditions](VIDEO_SOURCES.md)
 
 ## Terminal 2 · Start disposable SQL Server and the API
 
@@ -65,6 +65,8 @@ Open `http://localhost:5173` to see **Smart Parking Live Monitoring**. Choose **
 
 On an upgraded installation, sign in with your existing accounts and reuse your lot. On the signed-in monitor, choose **Window start** and **Window end**, then **Show reservations**. Physical colors remain current. A dashed outline marks **Reserved** and a solid purple outline marks **Your reservation**. After a new booking, the Driver map selects that booking's window automatically.
 
+In the Provider dashboard use **Manage spaces** on a lot to add, rename or take an individual space out of service. Existing space IDs and reservations are retained. In the Driver dialog choose a named **Parking space**, enter the date and time, and confirm. If someone books it first, select a different space or window. The existing **Any available space** option still works. No schema migration is required.
+
 ## Interrupt the stream and open the local viewer
 
 ```powershell
@@ -72,10 +74,26 @@ pwsh -NoProfile -File .\scripts\start-windows-demo.ps1 -Step PauseReplay
 # Wait for Reconnecting and Unknown in Live Monitoring.
 pwsh -NoProfile -File .\scripts\start-windows-demo.ps1 -Step ResumeReplay
 # Wait for a new timestamp, Connected, and a valid observation.
-pwsh -NoProfile -File .\scripts\start-windows-demo.ps1 -Step Viewer -Clip Garage
+pwsh -NoProfile -File .\scripts\start-windows-demo.ps1 -Step Viewer
 ```
 
-Run `Prepare` for the viewer clip before opening it. Ensure the Python installer included Tcl/Tk, checked with `py -3.12 -m tkinter`. The viewer installs its Python dependencies into `work/s5/viewer-venv` and opens a native window. It samples the original chosen recording, independently of the replay clock. It reduces whole-frame detail and covers the padded privacy regions before display. Keep it on an authorized local display because face and plate detection can miss details.
+Ensure Python includes Tcl/Tk using `py -3.12 -m tkinter`. The viewer reads the latest privately rendered publication through the local Docker socket or named pipe. It runs no models. Compare **Frame ID**, **Captured at** and **Last update** under **Feed status** to the viewer. It hides old or unmatched frames and renders blank Unknown geometry when the edge publishes a failed observation. Keep the view private because face and plate detection can miss details.
+
+## Calibrate a recording against your lot
+
+With the API running, start the native tool in another terminal:
+
+```powershell
+pwsh -NoProfile -File .\scripts\start-windows-demo.ps1 -Step Calibrate
+```
+
+Sign in as the owner, choose your lot and select an authorized fixed-view video. Choose a named SQL space, trace 3–16 vertices in boundary order, specify its dimensions and choose **Save polygon**. Repeat for the spaces in view, then save the calibration under `work/s5`. Enter longitude and latitude only when there is an explicit approved point. Label an example **illustrative** and a surveyed location **surveyed**. The tool rechecks ownership and slot IDs at save time. The schematic always uses image pixels.
+
+```powershell
+pwsh -NoProfile -File .\scripts\start-windows-demo.ps1 -Step Prepare -Replay -Cron -LocalViewer -Clip Garage -Recording .\work\s5\assets\smart_parking_720p_30fps.mp4 -Calibration .\work\s5\my-camera.json
+```
+
+Use the exact recording and framing you calibrated. The edge rejects frames whose decoded dimensions differ. Start the Viewer with the same `-Project` as Prepare if you use a custom project name.
 
 Follow the demonstration guide for the order of checks, JSON and GeoJSON commands, outage and recovery, and an optional actual loopback RTSP interruption. [Demonstration walkthrough](DEMONSTRATION.md)
 
@@ -88,4 +106,4 @@ docker stop smartparking-s5-win-sql
 
 For replay mode, also run `docker stop smartparking-s5-win-replay-publisher-1 smartparking-s5-win-replay-server-1` to stop the two replay containers. The stop commands preserve SQL data. Optional literal cron mode runs the same edge worker using the cron Compose overlay. [Cron configuration](CRON.md)
 
-The user confirmed the earlier baseline runs on Windows. The updated stack was tested in Linux with Docker, SQL Server and Chromium. Native Windows execution of the new replay and viewer steps remains to be checked. The demonstration requires no physical camera.
+The user confirmed that the previous release, Garage RTSP replay and local viewer run on Windows. The synchronized viewer, calibration, slot management and cron combination in this release were tested in Linux. Their first native Windows run remains to be checked. No physical camera is needed for the replay.
