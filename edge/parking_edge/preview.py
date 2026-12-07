@@ -39,7 +39,7 @@ def render(camera, analysis, items):
 
 
 
-def write_preview(camera, items, analysis):
+def write_preview(camera, items, analysis, generation):
     from .quiet_cv import cv2
 
     image = render(camera, analysis, items)
@@ -53,6 +53,7 @@ def write_preview(camera, items, analysis):
     redaction = analysis.redacted if analysis and items[0]["processingStatus"] == "ok" else None
     atomic_write(PATH, json.dumps({
         "rows": items,
+        "generation": generation,
         "png": base64.b64encode(png).decode("ascii"),
         "vehicles": len(analysis.vehicles) if redaction else 0,
         "faceMasks": redaction.face_masks if redaction else 0,

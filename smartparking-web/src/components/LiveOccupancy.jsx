@@ -4,6 +4,8 @@ import SensorsIcon from "@mui/icons-material/Sensors";
 import { useEffect, useId, useState } from "react";
 import api from "../services/api";
 import { useSession } from "../services/session";
+import { previewOrigin } from "../services/preview";
+import CameraFeed from "./CameraFeed";
 
 const states = {
   total: { label: "Total", valueColor: "#172b4d", background: "#edf3fb" },
@@ -214,7 +216,37 @@ function MonitoredSpaces({ rows, accountId, bookingWindow }) {
   );
 }
 
-function FeedDetails({ first }) {
+function FeedDetails({ first, localPreview }) {
+  if (localPreview) {
+    return (
+      <Stack component="section" aria-label="Feed status" spacing={0.75}>
+        <Stack direction="row" sx={{ gap: 0.75, flexWrap: "wrap" }}>
+          <Chip size="small" label={sourceLabels[first?.sourceMode] ?? "Source unavailable"} />
+          <Chip size="small" label={connections[first?.connectionStatus] ?? "Connection unavailable"}
+            color={first?.connectionStatus === "connected" ? "success" : "default"} />
+          <Chip size="small" label={processing[first?.processingStatus] ?? "Processing unavailable"} />
+        </Stack>
+        {first && (
+          <Stack direction="row" sx={{ columnGap: 1.5, rowGap: 0.25, flexWrap: "wrap" }}>
+            {first.frameId && (
+              <Typography variant="caption" sx={{ overflowWrap: "anywhere" }}>
+                Frame ID <Box component="code" data-frame-id={first.frameId}>{first.frameId}</Box>
+              </Typography>
+            )}
+            {first.observedAt && (
+              <Typography variant="caption" color="text.secondary">
+                Captured at <time dateTime={first.observedAt}>{new Date(first.observedAt).toLocaleString()}</time>
+              </Typography>
+            )}
+            <Typography variant="caption" color="text.secondary">
+              Last publication <time dateTime={first.publishedAt}>{new Date(first.publishedAt).toLocaleString()}</time>
+            </Typography>
+          </Stack>
+        )}
+      </Stack>
+    );
+  }
+
   return (
     <Stack spacing={2}>
       <Box>
@@ -233,7 +265,7 @@ function FeedDetails({ first }) {
           <Box component="dd">{connections[first?.connectionStatus] ?? "Unavailable"}</Box>
           <Box component="dt">Processing</Box>
           <Box component="dd">{processing[first?.processingStatus] ?? "Unavailable"}</Box>
-          <Box component="dt">Last update</Box>
+          <Box component="dt">Last publication</Box>
           <Box component="dd">
             {first
               ? <time dateTime={first.publishedAt} title={first.publishedAt}>{new Date(first.publishedAt).toLocaleString()}</time>
@@ -260,8 +292,7 @@ function FeedDetails({ first }) {
         </Stack>
         <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.75 }}>{privacyStatus(first?.processingStatus)}</Typography>
         <Typography variant="body2" color="text.secondary">
-          Face and plate redaction can miss small, rotated, or obscured details. Camera frames stay on the edge.
-          This map contains only slot geometry.
+          Face and plate redaction can miss small, rotated, or obscured details. The public map contains only slot geometry.
         </Typography>
       </Box>
     </Stack>
@@ -282,6 +313,7 @@ function LiveOccupancy({ parkingLots = [], detailed = false, bookingWindow }) {
   const [view, setView] = useState({ status: "loading", rows: [] });
   const user = useSession()?.user;
   const accountId = ["driver", "provider"].includes(user?.role) ? user.userId : undefined;
+  const localPreview = Boolean(detailed && previewOrigin && user?.role === "provider");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -299,13 +331,13 @@ function LiveOccupancy({ parkingLots = [], detailed = false, bookingWindow }) {
       }
     }
     const initial = setTimeout(refresh, 0);
-    const timer = setInterval(refresh, 15000);
+    const timer = setInterval(refresh, localPreview ? 2000 : 15000);
     return () => {
       clearTimeout(initial);
       clearInterval(timer);
       controller.abort();
     };
-  }, []);
+  }, [localPreview]);
 
   const first = view.rows[0];
   const map = first && (
@@ -318,6 +350,28 @@ function LiveOccupancy({ parkingLots = [], detailed = false, bookingWindow }) {
   for (const row of view.rows) counts[row.occupancy] += 1;
 
   if (detailed) {
+    const mapCard = (
+      <Card sx={{ borderRadius: 3, minWidth: 0 }}>
+        <CardContent sx={{ p: { xs: 2, sm: 2.5 } }}>
+          <Stack direction="row" sx={{ gap: 1, alignItems: "center", justifyContent: "space-between", mb: 1.75, flexWrap: "wrap" }}>
+            <Typography component="h2" variant="h6" sx={{ fontWeight: 800 }}>Live availability map</Typography>
+            {lotName && <Typography variant="body2" color="text.secondary">{lotName}</Typography>}
+          </Stack>
+          {map ?? <Typography variant="body2" color="text.secondary">The map appears when mapped spaces are available.</Typography>}
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 1.75 }}>
+            Occupied describes a vehicle observed in a space. Reserved describes a booking for a time window.
+          </Typography>
+          <Typography variant="body2" color="text.secondary">The schematic uses camera pixels.</Typography>
+        </CardContent>
+      </Card>
+    );
+    const feedCard = (
+      <Card sx={{ borderRadius: 3, minWidth: 0 }}>
+        <CardContent sx={{ p: { xs: 2, sm: 2.5 } }}>
+          <FeedDetails first={first} />
+        </CardContent>
+      </Card>
+    );
     return (
       <Stack component="section" aria-label="Live parking availability" spacing={2.5}>
         <Box component="dl" aria-label="Physical occupancy counts" sx={{
@@ -333,25 +387,14 @@ function LiveOccupancy({ parkingLots = [], detailed = false, bookingWindow }) {
           ))}
         </Box>
         <StatusNotice status={view.status} first={first} />
-        <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "minmax(0, 1fr) minmax(300px, 0.55fr)" }, gap: 2.5 }}>
-          <Card sx={{ borderRadius: 3 }}>
-            <CardContent sx={{ p: { xs: 2, sm: 2.5 } }}>
-              <Stack direction="row" sx={{ gap: 1, alignItems: "center", justifyContent: "space-between", mb: 1.75, flexWrap: "wrap" }}>
-                <Typography component="h2" variant="h6" sx={{ fontWeight: 800 }}>Live availability map</Typography>
-                {lotName && <Typography variant="body2" color="text.secondary">{lotName}</Typography>}
-              </Stack>
-              {map ?? <Typography variant="body2" color="text.secondary">The map appears when mapped spaces are available.</Typography>}
-              <Typography variant="body2" color="text.secondary" sx={{ mt: 1.75 }}>
-                Occupied describes a vehicle observed in a space. Reserved describes a booking for a time window.
-              </Typography>
-              <Typography variant="body2" color="text.secondary">The schematic uses camera pixels.</Typography>
-            </CardContent>
-          </Card>
-          <Card sx={{ borderRadius: 3 }}>
-            <CardContent sx={{ p: { xs: 2, sm: 2.5 } }}>
-              <FeedDetails first={first} />
-            </CardContent>
-          </Card>
+        <Box sx={{
+          display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "minmax(0, 1fr) minmax(300px, 0.64fr)" },
+          alignItems: "start", gap: 2.5,
+        }}>
+          {localPreview
+            ? <CameraFeed key={accountId} rows={view.rows} details={<FeedDetails first={first} localPreview />} />
+            : mapCard}
+          {localPreview ? mapCard : feedCard}
         </Box>
       </Stack>
     );

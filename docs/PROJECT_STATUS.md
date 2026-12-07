@@ -1,5 +1,9 @@
 # S5 project status
 
+## Integrated local Provider preview
+
+The owner can now open the processed replay snapshot and occupancy map together at `http://localhost:5173/monitoring`. The opt-in preview uses the existing edge packet, accepts only a matching publication and blanks on unavailable input. The native viewer remains optional and the public map remains geometry-only. The user confirmed the earlier Windows deployment. The integrated release was verified with Linux Docker, SQL Server, PowerShell and Chromium. Native Windows verification remains open. [Windows update and launch](WINDOWS_DEMO.md) · [Verification](TEST_REPORT.md)
+
 ## Assignment completion follow-up
 
 The user confirmed `4ede495` ran on Windows with continuous Garage RTSP and the previous native viewer. This follow-up correlates the private viewer with the real publication by frame ID and UTC timestamps, validates both public schemas, and adds `-Cron`, native calibration and specific-slot booking. Linux tests covered the continuous replay and the native calibration and viewer. The new launcher argument vectors were exercised under PowerShell 7. The updated Windows feature set still needs its first native run. [Current measurements](TEST_REPORT.md) · [University demonstration](DEMONSTRATION.md)

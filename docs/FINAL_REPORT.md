@@ -1,5 +1,9 @@
 # Smart Parking S5 final validation report
 
+## Integrated local web preview
+
+The Provider Live Monitoring page shows the same privacy-processed Garage frame used for the occupancy publication. A dedicated opt-in loopback listener checks the browser origin, Provider identity and ownership in SQL. The native viewer remains available. The tests exercised actual RTSP, Chromium rendering, image removal and the existing public contracts. The Windows update uses the existing Compose project and SQL database. Native Windows browser execution is still pending. [Test results](TEST_REPORT.md) · [Demonstration](DEMONSTRATION.md)
+
 ## Assignment completion follow-up
 
 The continuous Garage RTSP replay was verified with literal Supercronic. A private native viewer used the actual edge publication and correlated it with the dashboard's frame ID. A native calibration run generated four database-backed regions, and inference from that calibration produced both semantic JSON and illustrative mapped GeoJSON points. The existing SQL schema supported adding, renaming and booking individual spaces with the same per-lot concurrency protection. [Measured test results](TEST_REPORT.md) · [University demonstration](DEMONSTRATION.md)
@@ -98,4 +102,4 @@ Open `http://localhost:5173`. Register a provider and create one three-space lot
 
 ## Git and source delivery
 
-The working branch is `feature/s5-privacy-parking`, based on `f3f9be5`. Use `git log -3 --oneline` for the resulting local commits. The archive utility prints its exact commit and SHA-256. Use the [private source transfer and feature-branch review instructions](DELIVERY.md) for Windows and GitHub.
+The working branch is `feature/s5-privacy-parking`. Use `git log -3 --oneline` for the latest commits. The archive utility prints its exact commit and SHA-256. Use the [private source transfer and feature-branch review instructions](DELIVERY.md) for Windows and GitHub.

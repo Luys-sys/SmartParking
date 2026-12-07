@@ -8,6 +8,28 @@ using SmartParking.API.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
+var preview = new LocalPreview(builder.Configuration);
+if (preview.Enabled)
+{
+    preview.Validate();
+    builder.WebHost.ConfigureKestrel(options =>
+    {
+        options.ListenLocalhost(preview.ApiPort);
+        options.ListenLocalhost(preview.PreviewPort);
+    });
+}
+builder.Services.AddSingleton(preview);
+builder.Services.AddHttpClient("local-preview", client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(2);
+    client.MaxResponseContentBufferSize = 2_000_000;
+}).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+{
+    AllowAutoRedirect = false,
+    UseProxy = false,
+    UseCookies = false
+});
+
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
 
@@ -81,6 +103,19 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 app.UseRouting();
+app.Use(async (context, next) =>
+{
+    var previewPath = context.Request.Path.StartsWithSegments("/api/local-preview", StringComparison.OrdinalIgnoreCase);
+    if (previewPath)
+        context.Response.Headers.CacheControl = "no-store";
+    if ((previewPath && (!preview.Enabled || context.Connection.LocalPort != preview.PreviewPort)) ||
+        (preview.Enabled && context.Connection.LocalPort == preview.PreviewPort && !previewPath))
+    {
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        return;
+    }
+    await next();
+});
 app.UseCors("AllowReactApp");
 app.UseRateLimiter();
 app.UseAuthentication();

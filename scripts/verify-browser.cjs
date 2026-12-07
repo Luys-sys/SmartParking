@@ -55,9 +55,13 @@ async function signup(page, role) {
 }
 
 async function login(page, email, role) {
+  await page.getByRole("heading", { name: "Welcome back" }).waitFor();
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
+  const result = page.waitForResponse((response) => apiRequest(response.request(), "POST", "/Auth/login"));
   await page.getByRole("button", { name: "Login" }).click();
+  const response = await result;
+  assert.ok(response.ok(), `Login returned ${response.status()}`);
   await page.waitForURL(frontend + "/" + role, { waitUntil: "commit" });
   const heading = role === "provider" ? "Provider Dashboard" : "Driver Dashboard";
   await page.getByRole("heading", { name: heading }).waitFor();
@@ -162,14 +166,14 @@ async function checkPublicMonitoring(page, initialRequestAt) {
   await page.getByRole("heading", { name: "Smart Parking Live Monitoring" }).waitFor();
   await view.getByRole("img", { name: "Schematic of monitored parking spaces" }).waitFor();
   assert.equal(await view.locator("polygon").count(), 3);
-  assert.equal(await view.locator("svg image, video, canvas").count(), 0);
+  assert.equal(await view.locator("img, svg image, video, canvas").count(), 0);
   assert.equal(await view.getByRole("form", { name: "Reservations for selected time" }).count(), 0);
   assert.equal(await view.getByText("Your reservation", { exact: true }).count(), 0);
   const counts = await view.locator('[aria-label="Physical occupancy counts"] dd').allTextContents();
   const [total, free, occupied, unknown] = counts.map(Number);
   assert.equal(total, 3);
   assert.equal(free + occupied + unknown, total);
-  for (const label of ["Camera connection", "Processing", "Last update", "Refreshes every 15 seconds", sourceLabel]) {
+  for (const label of ["Camera connection", "Processing", "Last publication", "Refreshes every 15 seconds", sourceLabel]) {
     await view.getByText(label, { exact: true }).waitFor();
   }
   if (process.env.VERIFY_FRAME_ID) {

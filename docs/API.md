@@ -17,6 +17,12 @@ The edge exports the same v1 [observation fields](../edge/occupancy.schema.json)
 
 Existing application routes are listed in the [repository audit](REPOSITORY_AUDIT.md). The occupancy API reads inventory and never changes a reservation or SQL slot status.
 
+## Local demonstration preview
+
+`GET /api/local-preview/{lotId}/{frameId}` is available on the dedicated loopback listener only when the Windows launcher enables `-WebPreview`. It requires the exact local browser origin `http://localhost:5173`, the `X-Parking-Preview: 1` header and a Provider bearer token whose account owns the lot. The public API listener responds with 404 for this route.
+
+The response is marked no-store. It carries one reduced-detail PNG, frame ID, capture and publication timestamps, expiry, mask and vehicle counts, and the matching SQL space names, IDs and physical states. It contains no source URL, customer information or booking fields. A frame ID mismatch returns 409. A stale, disconnected or otherwise unavailable image returns 503. Preview and map compare the same frame ID, timestamps and slot states. [Local launch](WINDOWS_DEMO.md) · [Privacy controls](PRIVACY.md)
+
 ## Accounts, inventory and reservations
 
 The application issues signed bearer tokens on login. Send `Authorization: Bearer <accessToken>` for inventory and account operations. Login and registration are public and rate-limited. The application starts with an operator-supplied fresh Base64 signing key of at least 32 decoded bytes. The default lifetime is 120 minutes. See [installation](INSTALLATION.md).

@@ -1,5 +1,18 @@
 # S5 test report
 
+## Integrated Provider camera preview
+
+| Check | Actual result |
+| --- | --- |
+| Browser image and map | Chromium decoded the Garage RTSP PNG and matched its SHA-256 to the local API response. Frame `51598f9a9987414c8ff34a10f50dad83` showed slots Free, Occupied, Free, matching the published timestamps and map. The frame contained one applied plate mask. Desktop, fullscreen and the 390-pixel layout passed. |
+| Authorization | Anonymous and Driver views contained geometry and no camera image. The private listener returned 401 without a token, 403 for a Driver and 404 for a different Provider. It rejected requests through the ordinary API port, by IPv4 host alias, with an external or missing origin, and with a forwarded header. The edge rejected an unauthenticated bridge request. A mismatched publication ID returned 409. |
+| RTSP and stale failure | Stopping FFmpeg hid the browser image and published Reconnecting with all spaces Unknown. Restarting the publisher showed a fresh processed image. Pausing only Supercronic while RTSP continued expired the image and returned 503. Resuming cron restored the preview. |
+| Detector failure | Starting the real edge with a missing privacy model made the dashboard show Privacy processing failed and all spaces Unknown, removed the React image and returned 503 for the previous frame. Restoring the valid model returned a new preview. |
+| Outputs and cadence | Five consecutive continuous Garage publications matched private frame IDs, capture timestamps and states. JSON and GeoJSON passed their edge and API schemas. A separate run verified three explicit illustrative GeoJSON points. Literal Supercronic gaps were 14.970, 15.044, 14.971 and 15.002 seconds. Space 2 changed from Free to Occupied and back to Free. |
+| Regression | All 26 Python tests passed, including rejection of an already-published image on a current privacy failure or new connection generation. The SQL-backed API suite passed authorization, inventory changes, specific-slot concurrency, privacy allowlist and stale-observation tests. Chromium passed Provider edits, Driver booking, all nine physical/reservation combinations and the 15.02-second anonymous poll. .NET built without warnings or errors. ESLint and Vite build passed with the existing bundle-size warning. |
+
+Tests ran on Linux with Docker, PowerShell 7, Chromium and SQL Server. The managed runner's NuGet restore failed to open its shared migration mutex, so the API launcher ran against the already-restored packages with `--no-restore` for this run. The integrated launch has yet to run on native Windows. Mask counts describe individual samples and do not measure detection accuracy. [Windows launch](WINDOWS_DEMO.md) · [Demonstration checks](DEMONSTRATION.md)
+
 ## Assignment completion follow-up
 
 | Check | Actual result |

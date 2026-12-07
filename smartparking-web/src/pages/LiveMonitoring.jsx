@@ -7,7 +7,7 @@ function LiveMonitoring() {
     <>
       <Navbar />
       <Box component="main" sx={{ minHeight: "calc(100vh - 72px)", bgcolor: "#F5F7FA", py: { xs: 3, md: 4 } }}>
-        <Container maxWidth="lg">
+        <Container maxWidth="xl" sx={{ maxWidth: 1440 }}>
           <Typography component="h1" variant="h4" sx={{ fontWeight: 800, mb: 0.75 }}>
             Smart Parking Live Monitoring
           </Typography>

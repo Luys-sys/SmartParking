@@ -239,9 +239,9 @@ class RuntimeTests(unittest.TestCase):
         processor.result = (0, (NOW, "ok", [("occupied", 0.7)] * 3))
         sample = Sample(3, 1, NOW, None)
         stream._set("connected", 1, sample)
-        self.assertEqual(processor.current(), ("connected", None))
+        self.assertEqual(processor.current(), ("connected", 1, None))
         stream._set("reconnecting", 2)
-        self.assertEqual(processor.current(), ("reconnecting", None))
+        self.assertEqual(processor.current(), ("reconnecting", 2, None))
 
     def test_capture_retries_then_reconnects(self):
         frame = textured_frame()

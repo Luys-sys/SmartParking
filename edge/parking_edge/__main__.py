@@ -12,6 +12,7 @@ from .capture import Capture
 from .config import load_camera, seconds, source_settings
 from .cron import run_cron
 from .preview import PATH as PREVIEW_PATH, write_preview
+from .preview_http import start_bridge
 from .publication import fixed_rate, prepare_directory, publish, rows
 from .privacy import Redactor
 from .vision import Pipeline, Vehicles
@@ -49,8 +50,8 @@ class Processor:
         connection, generation, _ = self.capture.current()
         with self.lock:
             if connection == "connected" and self.result is not None and self.result[0] == generation:
-                return connection, self.result[1]
-        return connection, None
+                return connection, generation, self.result[1]
+        return connection, generation, None
 
 
 def runtime():
@@ -74,6 +75,7 @@ def healthy(directory, interval):
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     preview = os.environ.get("PARKING_LOCAL_VIEWER") == "1"
+    web_token = os.environ.get("PARKING_WEB_PREVIEW_TOKEN")
     try:
         directory, interval, stale, scheduler = runtime()
         if sys.argv[1:] == ["--healthcheck"]:
@@ -88,6 +90,8 @@ def main():
         if replay not in ("0", "1") or (replay == "1" and not live):
             raise ValueError("Replay mode requires an RTSP source")
         source_mode = "rtsp_replay" if replay == "1" else ("rtsp" if live else "video")
+        if web_token and not preview:
+            raise ValueError("Web preview requires the private replay preview")
         if preview:
             if source_mode != "rtsp_replay" or not PREVIEW_PATH.parent.is_mount():
                 raise ValueError("Preview requires a private replay mount")
@@ -123,6 +127,11 @@ def main():
     signal.signal(signal.SIGINT, lambda *_: stop.set())
     capture = Capture(source, live, stop)
     processor = Processor(capture, pipeline, stop, processing_interval, preview)
+    try:
+        bridge = start_bridge(web_token, directory, interval, processor) if web_token else None
+    except (ValueError, OSError):
+        LOG.error("Could not start the local preview bridge")
+        return 1
     threads = [
         threading.Thread(target=target, name=name, daemon=True)
         for name, target in (("capture", capture.run), ("processing", processor.run))
@@ -133,7 +142,7 @@ def main():
 
     def tick():
         nonlocal previous
-        connection, observation = processor.current()
+        connection, generation, observation = processor.current()
         items = rows(camera, connection, observation, datetime.now(timezone.utc), stale, source_mode)
         try:
             publish(directory, items, camera)
@@ -143,7 +152,7 @@ def main():
         status = (connection, items[0]["processingStatus"])
         if preview:
             try:
-                write_preview(camera, items, observation[4] if observation else None)
+                write_preview(camera, items, observation[4] if observation else None, generation)
             except Exception:
                 LOG.warning("Private preview unavailable for this publication")
         if previous != status:
@@ -162,6 +171,9 @@ def main():
             fixed_rate(stop, tick, interval)
     finally:
         stop.set()
+        if bridge:
+            bridge.shutdown()
+            bridge.server_close()
         for thread in threads:
             thread.join(timeout=4)
     return 0

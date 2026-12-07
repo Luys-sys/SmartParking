@@ -8,6 +8,7 @@ param(
     [switch]$Replay,
     [switch]$Cron,
     [switch]$LocalViewer,
+    [switch]$WebPreview,
 
     [ValidateSet('Traffic', 'Garage', 'Campus')]
     [string]$Clip = 'Traffic',
@@ -22,7 +23,13 @@ param(
     [int]$SqlPort = 11433,
 
     [ValidateRange(1024, 65535)]
-    [int]$ApiPort = 5015
+    [int]$ApiPort = 5015,
+
+    [ValidateRange(1024, 65535)]
+    [int]$PreviewApiPort = 5017,
+
+    [ValidateRange(1024, 65535)]
+    [int]$EdgePreviewPort = 8877
 )
 
 $ErrorActionPreference = 'Stop'
@@ -34,6 +41,7 @@ $savedEnvironment = @{}
 $composeArgs = @('compose', '--env-file', '.env.example', '-p', $Project)
 $replayArgs = $composeArgs + @('-f', 'compose.yaml', '-f', 'compose.rtsp.yaml', '-f', 'compose.replay.yaml')
 $replaySource = Join-Path $root "work/s5/$Project-replay.private"
+$bridgeKeyPath = Join-Path $root "work/s5/$Project-web-preview.private"
 
 function Invoke-Native([string]$Program, [string[]]$CommandArgs) {
     & $Program @CommandArgs
@@ -47,6 +55,40 @@ function Set-DemoEnvironment([string]$Name, [string]$Value) {
         $savedEnvironment[$Name] = [Environment]::GetEnvironmentVariable($Name, 'Process')
     }
     [Environment]::SetEnvironmentVariable($Name, $Value, 'Process')
+}
+
+function Get-PreviewBridgeKey([switch]$Create) {
+    if ($Create -and -not (Test-Path -LiteralPath $bridgeKeyPath)) {
+        $key = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+        $key = $key.Replace('+', '-').Replace('/', '_').Replace('=', '')
+        $bytes = [Text.Encoding]::ASCII.GetBytes($key)
+        $options = [IO.FileStreamOptions]::new()
+        $options.Mode = [IO.FileMode]::CreateNew
+        $options.Access = [IO.FileAccess]::Write
+        if ($IsWindows) {
+            $bytes = [Security.Cryptography.ProtectedData]::Protect($bytes, $null,
+                [Security.Cryptography.DataProtectionScope]::CurrentUser)
+        }
+        else {
+            $options.UnixCreateMode = [IO.UnixFileMode]::UserRead -bor [IO.UnixFileMode]::UserWrite
+        }
+        $file = [IO.FileStream]::new($bridgeKeyPath, $options)
+        try {
+            $file.Write($bytes, 0, $bytes.Length)
+        }
+        finally { $file.Dispose() }
+    }
+    if (-not (Test-Path -LiteralPath $bridgeKeyPath -PathType Leaf)) {
+        throw 'Run Prepare -Replay -WebPreview with the same project before enabling the web preview.'
+    }
+    $bytes = [IO.File]::ReadAllBytes($bridgeKeyPath)
+    if ($IsWindows) {
+        $bytes = [Security.Cryptography.ProtectedData]::Unprotect($bytes, $null,
+            [Security.Cryptography.DataProtectionScope]::CurrentUser)
+    }
+    $key = [Text.Encoding]::ASCII.GetString($bytes)
+    if ($key -cnotmatch '\A[A-Za-z0-9_-]{43}\z') { throw 'Invalid local preview bridge key.' }
+    return $key
 }
 
 function Invoke-DemoSql([string[]]$SqlArgs, [string]$SchemaFile) {
@@ -123,6 +165,9 @@ Push-Location $root
 try {
     switch ($Step) {
         'Prepare' {
+            if (($WebPreview -or $LocalViewer) -and -not $Replay) {
+                throw 'WebPreview and LocalViewer require recorded RTSP replay.'
+            }
             if ($Recording -and (-not $Calibration -or -not $Replay)) {
                 throw 'A custom recording requires -Calibration and -Replay.'
             }
@@ -153,9 +198,13 @@ try {
             Set-DemoEnvironment 'PARKING_VEHICLE_SCORE' '0.35'
             Set-DemoEnvironment 'PARKING_FACE_CASCADE' ''
             Set-DemoEnvironment 'PARKING_PLATE_CASCADE' ''
-            if ($LocalViewer -and -not $Replay) { throw 'LocalViewer requires recorded RTSP replay.' }
             $edgeOptions = @(if ($Cron) { '-f'; 'compose.cron.yaml' }
-                if ($LocalViewer) { '-f'; 'compose.viewer.yaml' })
+                if ($LocalViewer -or $WebPreview) { '-f'; 'compose.viewer.yaml' }
+                if ($WebPreview) { '-f'; 'compose.web-preview.yaml' })
+            if ($WebPreview) {
+                Set-DemoEnvironment 'EDGE_WEB_PREVIEW_TOKEN' (Get-PreviewBridgeKey -Create)
+                Set-DemoEnvironment 'EDGE_WEB_PREVIEW_PORT' "$EdgePreviewPort"
+            }
             if ($Replay) {
                 [IO.File]::WriteAllText($replaySource, 'rtsp://replay-server:8554/recording')
                 Set-DemoEnvironment 'EDGE_RTSP_SECRET' $replaySource
@@ -186,19 +235,31 @@ try {
             if (-not (Test-Path -LiteralPath $publicDirectory -PathType Container)) {
                 throw 'Run the Prepare step before starting the API.'
             }
+            if ($WebPreview) {
+                Set-DemoEnvironment 'LocalPreview__BridgeToken' (Get-PreviewBridgeKey)
+                Set-DemoEnvironment 'LocalPreview__Enabled' 'true'
+                Set-DemoEnvironment 'LocalPreview__ApiPort' "$ApiPort"
+                Set-DemoEnvironment 'LocalPreview__Port' "$PreviewApiPort"
+                Set-DemoEnvironment 'LocalPreview__EdgePort' "$EdgePreviewPort"
+            }
+            else { Set-DemoEnvironment 'LocalPreview__Enabled' 'false' }
             Start-DemoSql
             $jwt = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
             Set-DemoEnvironment 'Jwt__SigningKey' $jwt
             Set-DemoEnvironment 'Occupancy__SnapshotPath' (Join-Path $publicDirectory 'occupancy.json')
             Set-DemoEnvironment 'ASPNETCORE_ENVIRONMENT' 'Production'
             Write-Host "Starting the demo API on http://localhost:$ApiPort. Press Ctrl+C to stop the API."
-            Invoke-Native 'dotnet' @('run', '--project', 'SmartParking.API', '--no-launch-profile', '--urls', "http://localhost:$ApiPort")
+            $apiArguments = @('run', '--project', 'SmartParking.API', '--no-launch-profile')
+            if (-not $WebPreview) { $apiArguments += @('--urls', "http://localhost:$ApiPort") }
+            Invoke-Native 'dotnet' $apiArguments
         }
         'Web' {
             Set-Location 'smartparking-web'
             $npm = if ($IsWindows) { 'npm.cmd' } else { 'npm' }
             Invoke-Native $npm @('ci')
             Set-DemoEnvironment 'VITE_API_BASE_URL' "http://localhost:$ApiPort/api"
+            $browserPreviewUrl = if ($WebPreview) { "http://localhost:$PreviewApiPort" } else { '' }
+            Set-DemoEnvironment 'VITE_S5_PREVIEW_ORIGIN' $browserPreviewUrl
             Write-Host 'Open http://localhost:5173 after Vite starts.'
             Invoke-Native $npm @('run', 'dev', '--', '--host', 'localhost')
         }

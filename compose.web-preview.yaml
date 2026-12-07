@@ -1,0 +1,10 @@
+services:
+  edge:
+    environment:
+      PARKING_WEB_PREVIEW_TOKEN: "${EDGE_WEB_PREVIEW_TOKEN:?Set a private preview bridge token}"
+    ports:
+      - "127.0.0.1:${EDGE_WEB_PREVIEW_PORT:-8877}:8877"
+    networks: [preview-loopback]
+
+networks:
+  preview-loopback:
